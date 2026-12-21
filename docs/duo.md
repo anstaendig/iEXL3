@@ -2893,3 +2893,20 @@ This pattern fits a GPU that lowers its clock when the phone goes idle. Expert r
 | 8 | Lower | 0.97 | 2.2–2.3 |
 
 Lower disk priority helps most, and it costs the other readers little speed. The usual scheduling classes changed less.
+
+### Signals between the CPU and GPU
+
+Raw records: [duo-a20-dec21-signals.json](../Benchmarks/results/duo-a20-dec21-signals.json).
+
+The probe ran twice at the nominal thermal state. It prepared 162 µs of GPU work, waited, and then gave the start signal. The table shows the median time from the signal until the work finished.
+
+| Way to start | 0.2 ms wait, µs | 0.8 ms wait, µs | 2.5 ms wait, µs |
+| --- | ---: | ---: | ---: |
+| Submit after the wait | 661 | 270–273 | 545–583 |
+| Submit early, open with an event | 635–641 | 246–265 | 838–845 |
+| Submit after the wait, tiny command on a second queue | 242–246 | 214–248 | 213–245 |
+| Submit early, tiny command on a second queue | 211–226 | 204–227 | 203–226 |
+
+The idle GPU often ran the same work at about a third of its speed, 522–526 µs instead of 162. That did not happen in every group, so the first two rows vary with the wait. With the tiny command it never happened.
+
+A memory flag cannot replace an event. A running command kept reading the old value until it reached its limit.
