@@ -79,19 +79,23 @@ Ideas from the A20 Pro and 256 GB storage review on December 21, plus follow-ups
 | Metal 4 submission | Submit the next layer before its reads finish | An idle GPU takes about 70–90 µs to start a new command. A command that is already submitted can wait for one signal instead. | Built, next on the Duo |
 | Metal 4 submission | Submit a whole pass at once | Each pass submits about 120 small commands. One submission with signals between layers removes most of that work. | After the two handoff tests |
 | Hardware profiling | Profile the A20 Pro and flash directly | Measures wake and start delays, GPU clock during idle gaps, GPU cache size, bandwidth, and flash speed by request size, queue depth, alignment and priority. | Done. [Results](duo.md#profiling-the-a20-pro-and-its-flash) |
-| Hardware profiling | Keep the GPU clock up between layers | The same kernel took up to 3.2 times as long after an idle gap of 0.4 ms. In recorded replies the loss is 10–15% on the command after a read. | Confirmed in the chip profile. To build |
+| Hardware profiling | Keep the GPU clock up between layers | The same kernel took up to 3.2 times as long after an idle gap of 0.4 ms. In recorded replies the loss is 10–15% on the command after a read. | Built, next on the Duo |
 | Hardware profiling | Sustained Execution entitlement | iOS can hold a steady performance level instead of bursting and then dropping. Long chats already reach the fair thermal state. | Check signing, then a long chat |
-| Expert reads | Lower priority for forecast reads | With eight other readers, a demand read took 3.02 ms. It took 0.97 ms when those readers had a lower disk priority. | Confirmed in the chip profile. To build |
+| Expert reads | Lower priority for forecast reads | With eight other readers, a demand read took 3.02 ms. It took 0.97 ms when those readers had a lower disk priority. | Built, next on the Duo |
 | Expert reads | Readers that stay awake | Each wave of reads wakes sleeping threads first. The trace shows 20–70 µs before a read starts. | Depends on the chip profile |
 | Prompt scheduling | Best flash queue depth for short prompts | The GPU was busy for only 30% of a 52-token prompt. Replaying the same trace with 1.5× faster reads raised its speed by 24%. | Dropped. Two readers already reach the flash limit |
-| Expert cache | Grow the cache past 4,608 MiB | The last 512 MiB cut follow-ups by 9.3%, and the lab has already run with 5,120 MiB on this phone. | Needs a memory pressure test |
-| Speculative branches and depth | Copy drafts from earlier text on editing prompts | Forge 0.3 copies the continuation of a match of six or more tokens and raises that minimum after a miss. Earlier checks here covered ordinary replies only. | To build |
+| Expert cache | Grow the cache past 4,608 MiB | The last 512 MiB cut follow-ups by 9.3%, and the lab has already run with 5,120 MiB on this phone. | Built, next on the Duo |
+| Speculative branches and depth | Copy drafts from earlier text on editing prompts | Forge 0.3 copies the continuation of a match of six or more tokens and raises that minimum after a miss. Earlier checks here covered ordinary replies only. | Built, next on the Duo |
 | When to continue drafting | Charge drafts for their expert reads | Fewer passes added 1,015 misses with a small cache. An extra row that needs new experts can cost more than it saves. | To build |
 | Combined replies | Chain draft steps on the GPU | Each draft step returns to the CPU, which pays the same wake and start delays as routing. | After the handoff tests |
-| Startup and memory | Prepare the reply weights before a long prompt ends | The first reply pass after a long prompt took 234–952 ms instead of 45–75 ms because Metal had to bring the decode and draft weights back. | To build |
+| Startup and memory | Prepare the reply weights before a long prompt ends | The first reply pass after a long prompt took 234–952 ms instead of 45–75 ms because Metal had to bring the decode and draft weights back. | Built, next on the Duo |
 | Expert reads | Start forecast reads alongside demand reads | Forecast reads for the next layer currently wait until every demand read of this layer has finished. | Built, next on the Duo |
-| Hardware profiling | Pass the ready signal through memory | The GPU would watch a memory flag during reads instead of starting a new command, which takes 90–170 µs. | To measure on the chip first |
-| Prompt scheduling | Read the next layer during short prompts | A 52-token prompt reads 4.4 GB, which takes at least 1.5 s at the flash limit but currently takes 2.1–2.3 s. The flash is idle while the GPU works. | To build |
+| Hardware profiling | Pass the ready signal through memory | The GPU would watch a memory flag during reads instead of starting a new command, which takes 90–170 µs. | Built, next on the Duo |
+| Prompt scheduling | Read the next layer during short prompts | A 52-token prompt reads 4.4 GB, which takes at least 1.5 s at the flash limit but currently takes 2.1–2.3 s. Forecast each layer from the one before and read its experts early. | Built, next on the Duo |
+| Startup and memory | Prepare weights and expert cache before Send | During a 52-token prompt neither the GPU nor flash worked for 350–520 ms. Most of that was Metal preparing the expert cache, about 140 ms, and then the weights of each layer. | Built, next on the Duo |
+| Startup and memory | Keep weights ready between messages | Metal can release memory while the user reads. The next message then pays for preparing it again. | Built, next on the Duo |
+| Expert cache | Keep popular experts in a mapped file | iOS does not count clean mapped files toward the app’s memory limit. A file with 700–1,070 popular experts could add 0.7–1 GB of cache. | Built, next on the Duo |
+| Speculative branches and depth | Longer blocks for copied drafts | At 84 GB/s, reading the dense weights takes about 17 ms of a 45–50 ms pass, and every row in the block shares that cost. A long copied passage could verify eight rows at once. | After the depth and copy tests |
 
 ## Experiment history
 
