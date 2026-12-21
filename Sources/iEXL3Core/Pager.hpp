@@ -37,6 +37,7 @@ public:
     SlotMap(u32 count,const ModelConfig &c,bool reuse) : SlotMap(count,c.layers*c.experts,c.experts,reuse && c.legacy()) {}
     bool reusesPrompts() const noexcept { return trackPrompts; }
     void clear() noexcept;
+    void grow(u32 next);
     void shrink(const std::vector<u32> &physical,u32 count);
     void beginLayer(u32 layer,u32 batch,bool sameLayerTile=false) noexcept;
     u32 lookup(u32 key) const { return mapping.at(key); }
@@ -120,7 +121,7 @@ class Pager {
 public:
     u64 hits=0, misses=0, bytes=0, forecasts=0, saved=0;
     double waitTime=0;
-    Pager(GPU &gpu, const Checkpoint &model,u32 batch,u64 budget,u32 depth=0,u32 readParts=1,u32 draftRate=0);
+    Pager(GPU &gpu, const Checkpoint &model,u32 batch,u64 budget,u32 depth=0,u32 readParts=1,u32 draftRate=0,bool expand=false);
     u32 stagePrefix(const std::function<bool(u32,u32)> &stop);
     bool isDraftPreloaded() const { return draftPreloaded; }
     void fillDraft();
@@ -148,6 +149,7 @@ public:
     void encodeTile(GPU &gpu,Run p,Buffer x,Buffer output,const Work::Tile &tile,bool indirect=false);
     void encode(GPU &gpu,Run p,Buffer x,Buffer output);
     u64 size() const { return u64(capacity)*stride; }
+    bool extend(GPU &,u64 target);
     void startTrace();
     u64 replayMisses(u32 cacheMiB) const;
     u32 slots() const { return capacity; }

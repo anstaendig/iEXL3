@@ -67,7 +67,7 @@ typedef struct {
 typedef struct {
     uint64_t panel_dispatches, folded_expert_tiles;
     uint64_t residency_requests, compact_drafts;
-    uint64_t bound_kv_bytes;
+    uint64_t bound_kv_bytes, cache_budget_bytes;
 } IEXL3ExecutionStats;
 
 typedef struct { char text[512]; } IEXL3Error;

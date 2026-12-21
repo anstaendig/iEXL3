@@ -350,8 +350,11 @@ def startup_mode(row, name, sequence):
     counts(v, "earlyExperts", "earlyReadBytes", "panels", "residencyRequests", "compactDrafts",
            "context", "requestedCacheMiB", "requestedBits", "width", "batch")
     check(v["context"] == 8192 and v["batch"] == 1024 and not v["requestedBits"] and not v["requestedCacheMiB"]
-          and v["width"] == (1 if mode == "serial" else 4) and row["residentBits"] == 6 and row["cacheMiB"] == 4096,
+          and v["width"] == (1 if mode == "serial" else 4) and row["residentBits"] == 6,
           "Unexpected automatic memory tier")
+    budget = v.get("cacheBudgetBytes", 4096 << 20)
+    check(type(budget) is int and budget == row["cacheMiB"] << 20 and row["cacheMiB"] in (4096, 4352, 4608),
+          "Unexpected automatic cache budget")
     visible = v.get("visibleSeconds")
     check(type(visible) in (float, int) and row["firstSeconds"] <= visible <= row["totalSeconds"],
           "Invalid first text timestamp")
@@ -398,6 +401,8 @@ def reuse(rows, minimum=3):
         if startup:
             name = names[i // len(STARTUP_MODES) % len(names)]
             mode = startup_mode(row, name, i)
+            check(("cacheBudgetBytes" in row["startup"]) == ("cacheBudgetBytes" in anchor["startup"]),
+                  "Mixed automatic cache reporting")
         else:
             block, index = divmod(i, len(names))
             repeat, phase = divmod(block, 2)

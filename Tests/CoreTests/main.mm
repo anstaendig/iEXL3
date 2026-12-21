@@ -149,6 +149,17 @@ static void checkPlanningAndSlots() {
         }
         return true;
     }());
+    static_assert([]{
+        constexpr auto m=MemoryPlan::MiB;
+        MemoryPlan plan{};
+        if(plan.cacheBudget(5600*m)!=4096*m || plan.cacheBudget(5600*m,4352*m-1)!=4096*m ||
+           plan.cacheBudget(5600*m,4352*m)!=4352*m || plan.cacheBudget(5600*m,UINT64_MAX)!=4608*m ||
+           plan.cacheBudget(2100*m,4608*m)!=2100*m)return false;
+        plan.options.cache_mib=2048;
+        if(plan.cacheBudget(5600*m,4608*m)!=2048*m)return false;
+        plan.options.cache_mib=5120;
+        return plan.cacheBudget(5600*m,4608*m)==5120*m;
+    }());
     static_assert(MemoryPlan::afterLoad(3140, 2600, 1581) == 1559);
     static_assert(MemoryPlan::afterLoad(3140, 2600, 1581, 1383, 9000) == 2600);
     static_assert(MemoryPlan::afterLoad(3140, 2600, 1581, 1383, 3500) == 1919);

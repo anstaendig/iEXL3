@@ -555,9 +555,32 @@ u32 Engine::verifyBlock(const u32 *ids,u32 n,u32 ready,float temp,float topP,u32
     }
 }
 
+void Engine::expandCache() {
+    const auto target=std::exchange(extraCapacity,0);
+    if(target<=stats.cache_bytes || memoryPressure || stats.cache_reductions ||
+       cancelled.load() || cacheState!=CacheState::ready)return;
+    const auto amount=target-stats.cache_bytes;
+    const KVLayout layout(options,options.batch,gpu.config);
+    const auto grow=layout.bound(options.context)-layout.bound(attentionRows);
+    const auto need=amount+MemoryPlan::freeReserve+grow*(gpu.config.fullLayers()+u32(bool(draft)))+layout.bound(options.context);
+    if(iexl3_available_memory()<need || gpu.device.currentAllocatedSize+amount>memoryCeiling)return;
+    try {
+        if(pager->extend(gpu,target)) {
+            stats.cache_bytes=pager->size();
+            stats.cache_slots=pager->slots();
+            gpu.executionStats.cache_budget_bytes=target;
+        }
+    } catch(const MetalAllocation &) {
+        return;
+    } catch(const std::bad_alloc &) {
+        return;
+    }
+}
+
 template<class C>
 u32 Engine::advance(u32 token,u32 limit,float temp,float topP,u32 topK,u64 &seed,u32 *out,C constraint) {
     require(valid && limit && stats.position && stats.position<options.context,"No space for another token");
+    if(extraCapacity)expandCache();
     const u32 width=std::min({stats.prediction_width,limit,options.context-stats.position});
     if(width>1)ensureAttention(stats.position+width);
     if(width==1) {

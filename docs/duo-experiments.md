@@ -32,6 +32,7 @@ This list covers the whole investigation, including work before entry 396. The s
 | Follow-up | [Compact vocabulary reader](duo.md#opening-a-new-session) | The direct reader saved a median 113 ms during startup and reached the first token sooner in seven of eight matched requests. Keep vocabulary validation ahead of loading the model. |
 | Follow-up | [Eight deferred recurrent updates](duo.md#recurrent-state-with-a-shared-update-kernel) | The Duo saved a median 51.7 MiB and spent 2.88% less time generating after the first token, faster in all six pairs. All 42 forced rejections, 28 rewinds and seven cancellations passed. |
 | Follow-up | [Allocate attention buffers on demand](duo.md#attention-growth-with-deferred-recurrent-updates) | At 8,192 context the median end-of-reply footprint fell 187.4 MiB in six pairs. The growing and forced-copy paths matched serial across 512 through 16,384 positions. |
+| Follow-up | [Grow the expert cache after the first token](duo.md#growing-the-cache-after-the-first-token) | The first prompt keeps its memory for reading, then the cache grows to 4,608 MiB. Conversations of four replies took 6.15% less time, faster in all six pairs, with 1,719 fewer misses each. |
 
 **Combined checks.** [The signed Release predictor](duo.md#complete-replies-with-the-integrated-predictor) finished earlier in 30 of 30 pairs against serial generation, with 3,840 matching token IDs. Against the previous predictor, [11 prompts tested in both orders](duo.md#reversing-the-trial-order) improved from 37.6 to 41.7 decode tok/s, with 21 of 22 replies faster. On [automatic settings](duo.md#automatic-settings-measured-on-the-duo), four sampled requests with six-bit prepared dense weights took 11.88% less time. These checks cover combinations of the changes above.
 
@@ -49,24 +50,44 @@ Keep a change after repeated matched Duo runs improve full requests or demonstra
 
 | Family | Status | Decision or outstanding test |
 |---|---|---|
-| When to continue drafting | Keep | The revised confidence policy reduced passes and preserved target outputs. The original policy remains available with the older selector. |
+| When to continue drafting | Keep | The revised confidence policy reduced passes and preserved target outputs. The original policy remains available with the older selector. **Next:** charge each draft for the expert reads it may add. |
 | Draft vocabulary | Keep | Use 32 vocabulary pages and fused scoring where supported. Recent-token filtering and ANE scoring are separate experiments. |
 | Token input preparation | Keep | Read lexical rows on the submitting thread while draft scores run. Generation improved in 16 of 16 pairs across both profiles. Ten recovery trials matched the prior records. Keep the existing path without compact prediction. |
 | Final vocabulary projection | Keep current | The fastest earlier head saved 0.41% and 0.20% overall. Two conversion tables lost all 48 cases each. Vector arithmetic saved just 0.62% inside the full projection. |
-| Speculative branches and depth | Open | Compare first-position alternatives and longer verification blocks against the four-row predictor. A second-position fork and copying history into spare rows failed to reduce passes in replay. |
+| Speculative branches and depth | Open | Compare first-position alternatives and longer verification blocks against the four-row predictor. A second-position fork and copying history into spare rows failed to reduce passes in replay. **Next:** copy drafts from earlier text on editing prompts. |
 | Recurrent state | Keep | Eight deferred updates reduced generation time 2.88% in six pairs and saved a median 51.7 MiB. The shared kernel passed short and long recovery tests. Measure its interaction with the cache separately. |
 | Long-context attention | Keep | The four-position prompt kernel improved both 3,652-token pairs by 2.13% in aggregate with identical logits and read counts. Keep the existing KV layout and reply kernels. |
-| Combined replies | Keep | All 30 paired four-bit Release replies improved over serial. Five sampled automatic six-bit pairs also improved and matched serial tokens and seeds. Recovery and fallback tests passed. |
+| Combined replies | Keep | All 30 paired four-bit Release replies improved over serial. Five sampled automatic six-bit pairs also improved and matched serial tokens and seeds. Recovery and fallback tests passed. **Next:** chain draft steps on the GPU. |
 | Routed group widths | Keep | Groups through 64 with early weight loads saved 1.32% of prompt time in the final four pairs. At 3,652 tokens the gain was 1.91%. At 627 tokens the new path took 6 ms longer. Both orders and fallback checks passed. |
 | Sharing experts across prompt tiles | Keep | Reuse retired lexical buffers. All eight prompts and request subtotals improved, with matching logits or generated IDs. Four cancellation retries matched fresh runs. Keep 1,024-row batches and the 384 MiB staging cap. |
 | Prompt input reads | Verifying | Thirty-two workers cut input time 29.66% but open plus prompt grew 0.67%. Check whether deferring lexical reads until after submitting the first route can hide them. |
-| Prompt scheduling | Verifying | Paired six-bit panels saved 16.8% to the first token at 3,652 tokens. Growing attention saved 187.4 MiB on short replies and passed recovery through 16,384 positions. Check the five- and eight-bit choices. |
+| Prompt scheduling | Verifying | Paired six-bit panels saved 16.8% to the first token at 3,652 tokens. Growing attention saved 187.4 MiB on short replies and passed recovery through 16,384 positions. Check the five- and eight-bit choices. **Next:** read short prompts at the best flash queue depth. |
 | Vision projections | Keep | Wider panels cut combined 512 px encoding from 662 to 564 ms. All 110 encodes across three studies matched, including small tiles and cancellation retries. All 18 automatic-profile captions matched by input. |
 | Startup and memory | Keep | Keep early residency, deferred release and the revised reopen estimate. Four of four immediate reopens recovered the requested cache. Compact vocabulary reading cut median setup by 113 ms. |
-| Expert cache | Keep | Protect later layers during short requests in an open engine. On the automatic profile all 16 follow-ups and resets improved, with 25.47% fewer misses. Keep the 4 GiB app cache ceiling. |
-| Expert reads | Verifying | Changing file caching or issuing advice did not improve generation reliably. Check adaptive forecasts, earlier use of finished reads, worker scheduling and explicit read-ahead. |
-| Metal 4 submission | Open | Check correctness first, then compare transient and persistent residency sets. |
-| Hardware profiling | Verifying | 156 earlier GPU shapes and another 24 at five bits are logged. Measure six-bit request intervals and sustained use on the 256 GB Duo. |
+| Expert cache | Keep | Protect later layers during short requests in an open engine. On the automatic profile all 16 follow-ups and resets improved, with 25.47% fewer misses. Grow the cache from 4,096 to 4,608 MiB after the first token, which cut four-reply conversations by 6.15%. **Next:** test growing further. |
+| Expert reads | Verifying | Changing file caching or issuing advice did not improve generation reliably. Check adaptive forecasts, earlier use of finished reads, worker scheduling and explicit read-ahead. **Next:** separate priorities for demand and forecast reads, and readers that stay awake. |
+| Metal 4 submission | Open | Check correctness first, then compare transient and persistent residency sets. **Next:** shorten the handoff between GPU routing and CPU reads, which takes about 10% of generation. |
+| Hardware profiling | Verifying | 156 earlier GPU shapes and another 24 at five bits are logged. Measure six-bit request intervals and sustained use on the 256 GB Duo. **Next:** profile the A20 Pro and its flash directly. |
+
+### Follow-up ideas by family
+
+Ideas from the A20 Pro and 256 GB storage review on December 21, plus follow-ups from later results. A family that was already decided stays decided while its idea is tested. Each row gets a result when the Duo test finishes.
+
+| Family | Idea | Why it could help on this phone | Status |
+|---|---|---|---|
+| Metal 4 submission | Poll for the routing result | The CPU sleeps on every layer. In one 1,579 ms reply it spent 163 ms waking up after the GPU had finished, a median of 65 µs across 2,099 waits. | Built, next on the Duo |
+| Metal 4 submission | Submit the next layer before its reads finish | An idle GPU takes about 70–90 µs to start a new command. A command that is already submitted can wait for one signal instead. | Built, next on the Duo |
+| Metal 4 submission | Submit a whole pass at once | Each pass submits about 120 small commands. One submission with signals between layers removes most of that work. | After the two handoff tests |
+| Hardware profiling | Profile the A20 Pro and flash directly | Measures wake and start delays, GPU clock during idle gaps, GPU cache size, bandwidth, and flash speed by request size, queue depth, alignment and priority. | Built, next on the Duo |
+| Hardware profiling | Keep the GPU clock up between layers | Developers report that Apple GPUs stay at lower clocks when CPU and GPU work alternate, which is how expert reads work. | Depends on the chip profile |
+| Hardware profiling | Sustained Execution entitlement | iOS can hold a steady performance level instead of bursting and then dropping. Long chats already reach the fair thermal state. | Check signing, then a long chat |
+| Expert reads | Lower priority for forecast reads | Forecast and demand reads currently compete at the same priority. A late demand read blocks the layer. | Depends on the chip profile |
+| Expert reads | Readers that stay awake | Each wave of reads wakes sleeping threads first. The trace shows 20–70 µs before a read starts. | Depends on the chip profile |
+| Prompt scheduling | Best flash queue depth for short prompts | The GPU was busy for only 30% of a 52-token prompt. Replaying the same trace with 1.5× faster reads raised its speed by 24%. | Depends on the chip profile |
+| Expert cache | Grow the cache past 4,608 MiB | The last 512 MiB cut follow-ups by 9.3%, and the lab has already run with 5,120 MiB on this phone. | Needs a memory pressure test |
+| Speculative branches and depth | Copy drafts from earlier text on editing prompts | Forge 0.3 copies the continuation of a match of six or more tokens and raises that minimum after a miss. Earlier checks here covered ordinary replies only. | To build |
+| When to continue drafting | Charge drafts for their expert reads | Fewer passes added 1,015 misses with a small cache. An extra row that needs new experts can cost more than it saves. | To build |
+| Combined replies | Chain draft steps on the GPU | Each draft step returns to the CPU, which pays the same wake and start delays as routing. | After the handoff tests |
 
 ## Experiment history
 
@@ -2078,3 +2099,7 @@ Duo runs measure the phone. A screen is a preliminary on-device comparison, usua
 | 2001 | 21 | Memory | [Build cache expansion without the study switches](duo.md) | Build | The standalone iPhoneOS Release build passed bundle verification. Production sources are unchanged in this build check. | Wait for the prepared conversation comparison |
 | 2002 | 21 | Memory | [Run cache expansion with short first prompts and three follow-ups on code and writing](duo.md) | Duo | Seven code and four writing checks completed. On the Duo the automatic path opened at 4,096 MiB and expanded to 4,608 MiB. Simulated refusal preserved 4,096 MiB and the warning reduced the cache. | Check the cross-arm hashes and timed sessions together |
 | 2003 | 21 | Validation | Compare the public v0.0.2 engine with the archived experiment tree, ignoring renames | Source | All shaders match. The only functional core difference is how the shader library is located at startup. All 2,002 log IDs are present. The paused cache expansion timing has 5 of 18 trials saved. | Finish the paused run on the original build, then use v0.0.2 as the baseline |
+| 2004 | 21 | App flow | [Grow the expert cache from 4,096 to 4,608 MiB after the first token across four-reply conversations](duo.md#growing-the-cache-after-the-first-token) | Duo | Six matched conversations took 8.181 → 7.678 s, down 6.15% and faster in 6 of 6. Follow-ups fell 9.30% in 6 of 6 and time to first text 10.05%. Each conversation missed 1,719 fewer experts. | Keep |
+| 2005 | 21 | App flow | [Allocate all 4,608 MiB when opening instead](duo.md#growing-the-cache-after-the-first-token) | Duo | The first reply took 4.82% longer and lost all six pairs. The full conversation still fell 3.41%. Growing after the first token beat this order by 2.84% in 5 of 6 pairs. | Drop |
+| 2006 | 21 | App flow | [Match every scored draw with serial decoding, including refused banks, a 4,352 MiB ceiling and an early cache reduction](duo.md#growing-the-cache-after-the-first-token) | Duo | All 2,288 target score vectors, tokens and seeds matched across eleven sessions. The 18 timed sessions repeated the same tokens and seeds. No thermal or transfer retries in the matched pairs. | Keep the checks |
+| 2007 | 21 | Engine | [Port cache growth to the public engine](duo.md#growing-the-cache-after-the-first-token) | Build | The full verification gate passed. The change applies to the 35B automatic profile with six-bit dense weights and 8,192 context on A20 Pro. Other profiles keep their limits. | Check again with the final combined engine |

@@ -150,6 +150,16 @@ for index, extra in ((0, dict(visibleSeconds=startup[0]["loadSeconds"])), (1, di
     changed = dict(row, startup={**row["startup"], **extra})
     rejects(verify_turns.reuse, startup[:index]+[changed]+startup[index+1:])
 rejects(verify_turns.reuse, startup[:18])
+for budget in (4096, 4352, 4608, 4480, 4864):
+    measured = [dict(t, cacheMiB=budget, actualCacheBytes=(budget << 20) - 800000,
+                     startup=dict(t["startup"], cacheBudgetBytes=budget << 20)) for t in startup]
+    if budget in (4096, 4352, 4608):
+        assert verify_turns.reuse(measured)["cache_mib"] == budget
+        rejects(verify_turns.reuse, measured[:-1] + startup[-1:])
+        rejects(verify_turns.reuse, [dict(t, startup=dict(t["startup"], cacheBudgetBytes=(budget << 20) + 1))
+                                     for t in measured])
+    else:
+        rejects(verify_turns.reuse, measured)
 paired = queued("duo-replies-1536.jsonl", 8)
 assert verify_phone.BALANCED[6] == "iEXL3 2.65 Q6"
 for bits in (4, 8):

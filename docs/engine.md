@@ -146,6 +146,7 @@ sequenceDiagram
 
 1. **17-Bank Argument-Buffer Cache ([`BankCount.h`](../Sources/iEXL3Core/BankCount.h), [`Metal.mm`](../Sources/iEXL3Core/Metal.mm)):**
    - Splits the expert cache across up to `IEXL3_BANKS = 17` Metal buffers (each capped at `min(device.maxBufferLength, 1 GiB)` with whole-slot alignment so a `4 GiB` cache works even on `256 MiB`-per-buffer devices) bound through a single Metal argument buffer.
+   - On the A20 Pro automatic profile, iEXL3 reads the first prompt with at most `4096 MiB` of cache. Before the first generated token's next pass it checks free memory again and adds whole Metal banks up to `4608 MiB`. A refused allocation, a cancellation or a memory warning keeps the smaller cache.
 2. **4 KiB APFS/NVMe Block Alignment ([`Checkpoint.mm`](../Sources/iEXL3Core/Checkpoint.mm), [`Pager.hpp`](../Sources/iEXL3Core/Pager.hpp)):**
    - Instead of padding file reads to `16 KiB` Darwin VM pages, `Checkpoint` aligns direct `F_NOCACHE` (`IEXL3_BYPASS_FILE_CACHE`) expert reads to **4 KiB APFS/NVMe physical blocks** (`IEXL3_PAGE_IO`). Each 32-bit GPU slot ticket packs `physicalSlot | ((prefixBytes / 4) << 16)`: the kernel offsets its pointer by the high 16-bit word displacement so leading block bytes never enter dot products, fitting `+19` extra experts in `1,536 MiB` (`+32` in `2,560 MiB`) and cutting read amplification.
 3. **Early Route Publication & Single-SIMD `select_cached` Indirect Dispatch:**

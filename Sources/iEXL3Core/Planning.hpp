@@ -11,8 +11,12 @@ struct MemoryPlan {
     bool nativeHead;
     static constexpr u64 MiB = 1ull<<20;
 
-    u64 cacheBudget(u64 room) const {
-        return std::min(room,(options.cache_mib ? options.cache_mib : 4096u)*MiB);
+    static constexpr u64 freeReserve=448*MiB, maxStaging=384*MiB;
+
+    constexpr u64 cacheBudget(u64 room,u64 surplus=0) const {
+        if(options.cache_mib)return std::min(room,options.cache_mib*MiB);
+        constexpr auto step=256*MiB;
+        return std::min(room,std::clamp(surplus/step,4096*MiB/step,4608*MiB/step)*step);
     }
 
     static constexpr u64 afterLoad(u64 start,u64 fresh,u64 metal,u64 mapped=0,u64 workingSet=0,bool reused=false) {
@@ -30,7 +34,7 @@ struct MemoryPlan {
     }
 
     static u64 stagingBudget(u64 freeBytes) {
-        return freeBytes>448*MiB ? std::min(384*MiB,freeBytes-448*MiB) : 0;
+        return freeBytes>freeReserve ? std::min(maxStaging,freeBytes-freeReserve) : 0;
     }
 
     static u64 workspaceGrowth(u32 batch,u32 context,const ModelConfig &c) {

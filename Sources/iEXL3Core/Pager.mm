@@ -213,7 +213,7 @@ void SlotMap::releaseSpeculative(u32 i) {
     s.lastOp=opClock;
     --pinnedCount;
 }
-Pager::Pager(GPU &gpu,const Checkpoint &m,u32 batch,u64 budget,u32 wantedDepth,u32 readParts,u32 draftRate) : model(m) {
+Pager::Pager(GPU &gpu,const Checkpoint &m,u32 batch,u64 budget,u32 wantedDepth,u32 readParts,u32 draftRate,bool expand) : model(m) {
     parts=std::clamp(readParts,1u,8u);
     rate=draftRate ? draftRate : m.expertHalfBits;
     stride=u32(alignUp(draftRate ? model.config.payload(rate) : m.slotBytes,256));
@@ -248,7 +248,7 @@ Pager::Pager(GPU &gpu,const Checkpoint &m,u32 batch,u64 budget,u32 wantedDepth,u
         const u32 first=i*slotsPerBank;
         if(first>=capacity)break;
         ++banks.count;
-        const size_t bankBytes=size_t(std::min(capacity-first,slotsPerBank))*stride;
+        const size_t bankBytes=size_t(expand ? slotsPerBank : std::min(capacity-first,slotsPerBank))*stride;
         Buffer b=nil;
         if(loadedFromDisk) {
             b=gpu.resident->getRaw(0x100u+i,bankBytes);
@@ -288,6 +288,49 @@ Pager::Pager(GPU &gpu,const Checkpoint &m,u32 batch,u64 budget,u32 wantedDepth,u
     input=gpu.kernel("expert_input"); activate=gpu.kernel("expert_activate"); finish=gpu.kernel("expert_finish");
 }
 Pager::~Pager() { finishReads(); }
+void SlotMap::grow(u32 next) {
+    const u32 before=u32(slots.size());
+    require(next>before && next<=mapping.size() && !pinnedCount,"Cannot grow active slots");
+    freeSlots.reserve(next);
+    survivors.reserve(next);
+    slots.resize(next);
+    for(u32 i=next;i>before;--i)freeSlots.push_back(i-1);
+}
+
+bool Pager::extend(GPU &gpu,u64 target) {
+    const auto fresh=u32(target/stride);
+    if(trace || anyActive() || fresh<=capacity || fresh>model.config.layers*model.config.experts ||
+       fresh>slotsPerBank*IEXL3_BANKS)return false;
+    require(physical.size()==capacity-poolSize,"Unexpected cache extension");
+    finishReads();
+    BankSet revised;
+    for(u32 j=0;j<banks.count;++j) {
+        require(banks.buffers[j].length==size_t(slotsPerBank)*stride,"Missing full bank");
+        revised.buffers[j]=banks.buffers[j];
+    }
+    revised.count=(fresh+slotsPerBank-1)/slotsPerBank;
+    for(u32 i=banks.count;i<revised.count;++i) {
+        const auto count=std::min(fresh-i*slotsPerBank,slotsPerBank);
+        revised.buffers[i]=gpu.buffer(size_t(count)*stride,"Extra experts");
+    }
+    revised.prepare(gpu);
+    auto pointers=dst;
+    for(u32 i=banks.count;i<revised.count;++i) {
+        auto *p=static_cast<uint8_t *>(revised.buffers[i].contents);
+        require(p,"Inaccessible new bank");
+        pointers[i]=p;
+    }
+    auto slots=physical;
+    slots.reserve(fresh-poolSize);
+    for(u32 i=capacity;i<fresh;i++)slots.push_back(i);
+    map->grow(fresh-poolSize);
+    physical.swap(slots);
+    dst=pointers;
+    banks=std::move(revised);
+    capacity=fresh;
+    return true;
+}
+
 void Pager::shrink(u32 releaseBanks) {
     require(canShrink(),"The expert cache is already at its minimum");
     finishReads();

@@ -7,6 +7,7 @@ struct ReuseTrial: Encodable, Sendable {
     struct Startup: Encodable, Sendable {
         let mode: ComparisonPlan.Startup
         let context, requestedCacheMiB, requestedBits, batch, width: Int
+        let cacheBudgetBytes: UInt64
         let preparationSeconds, visibleSeconds: Double
         let earlyExperts, earlyReadBytes, panels, residencyRequests, compactDrafts: UInt64
     }
@@ -102,21 +103,30 @@ actor ReplyBlock {
         let finish = info.systemUptime
         let end = reply.metrics
         guard before.position == 0, before.residentBits == profile.residentBits, end.residentBits == profile.residentBits,
-              end.reusedWeights, (end.draftBytes > 0) == job.prediction, end.cacheBytes == before.cacheBytes,
+              end.reusedWeights, (end.draftBytes > 0) == job.prediction, (job.startup == nil ? end.cacheBytes == before.cacheBytes : end.cacheBytes >= before.cacheBytes),
               reply.promptTokens == item.tokens, reply.tokens == options.maxReply, reply.limited, reply.omittedTurns == 0,
               reply.reusedPromptTokens == 0, end.cacheMisses >= before.cacheMisses, end.readBytes >= before.readBytes else {
             throw IEXL3Failure("Unexpected session state or reply length.")
         }
+        let measuredCache: Int
         if job.startup != nil {
-            guard visible.withLock({ $0 }) > start, end.cacheBytes <= UInt64(cache) << 20, end.cacheBytes > UInt64(cache - 2) << 20,
+            guard let budget = end.cacheBudgetBytes, before.cacheBudgetBytes == 4096 << 20,
+                  before.cacheBytes > 4094 << 20, before.cacheBytes <= 4096 << 20,
+                  let selected = Int(exactly: budget >> 20), [4096, 4352, 4608].contains(selected),
+                  budget == UInt64(selected) << 20, end.cacheBytes <= budget, budget - end.cacheBytes < 2 << 20,
+                  visible.withLock({ $0 }) > start,
                   end.promptBatch == 1024, end.predictionWidth == (job.prediction ? 4 : 1),
                   end.cacheReductions == 0 else {
                 throw IEXL3Failure("The automatic memory tier changed.")
             }
+            measuredCache = selected
+        } else {
+            measuredCache = cache
         }
         let startup = job.startup.map {
             ReuseTrial.Startup(mode: $0, context: options.context, requestedCacheMiB: options.cacheMiB,
                                requestedBits: options.residentBits, batch: end.promptBatch, width: end.predictionWidth,
+                               cacheBudgetBytes: UInt64(measuredCache) << 20,
                                preparationSeconds: preparation, visibleSeconds: visible.withLock { $0 } - start,
                                earlyExperts: before.openingExperts ?? 0,
                                earlyReadBytes: before.readBytes, panels: end.tensorPanelDispatches ?? 0,
@@ -125,7 +135,7 @@ actor ReplyBlock {
         let digest = SHA256.hash(data: Data(reply.text.utf8)).map { String(format: "%02x", $0) }.joined()
         return ReuseTrial(task: startup == nil ? "reuse" : "startup", startup: startup, hardware: hardware,
                           build: build, profile: profile, residentBits: end.residentBits, prediction: job.prediction,
-                          transferHash: transfer.hash, cacheMiB: cache, round: job.round,
+                          transferHash: transfer.hash, cacheMiB: measuredCache, round: job.round,
                           index: index, restSeconds: rest, shared: shared, name: job.name, textHash: item.text_sha256, replyHash: digest,
                           tokens: item.tokens, generated: reply.tokens, loadSeconds: ready-start,
                           firstSeconds: ready-start+reply.secondsToFirst, totalSeconds: finish-start, decodeRate: reply.decodeRate,

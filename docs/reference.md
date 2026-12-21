@@ -17,7 +17,7 @@ All checkpoints and MTP sidecars are SHA-256 pinned in [`Sources/iEXL3Kit/Resour
 |---|---|---|
 | `IEXL3_LIBRARY` | *(auto)* | Path to compiled Metal shader library (`IEXL3Tensor.metallib` loaded beside it if present). Unset, `.build/shaders/macosx/iEXL3.metallib` is resolved beside the `iexl3` executable first, then relative to the working directory. |
 | `IEXL3_CONTEXT` | `4096` | Context capacity in tokens (`128` – `65536`). |
-| `IEXL3_CACHE_MIB` | `0` *(auto)* | Expert cache ceiling in MiB (`0` auto-plans up to `4096 MiB` from live memory headroom). |
+| `IEXL3_CACHE_MIB` | `0` *(auto)* | Expert cache ceiling in MiB (`0` auto-plans up to `4096 MiB` from live memory headroom, or up to `4608 MiB` after the first token for the 35B model with six-bit dense weights and `8192` context on A20 Pro). |
 | `IEXL3_BITS` | `0` *(auto)* | Resident dense weight precision (`0` auto, `4`, `5`, `6`, `8`, `16`). |
 | `IEXL3_KV_BITS` | `16` | Attention KV precision (`16`, or `8` / `4` when `IEXL3_CONTEXT >= 8192`). |
 | `IEXL3_MTP` | `auto` | Multi-Token Prediction (`auto` enables 4-row MTP when memory allows and the catalog predictor file is present, in `--plan`, chat and `--serve`; `1` requires the 4-row MTP sidecar; `0` decodes serially). |

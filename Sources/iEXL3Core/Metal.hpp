@@ -10,6 +10,9 @@
 #include <utility>
 namespace iexl3 {
 class Resident;
+struct MetalAllocation : std::runtime_error {
+    MetalAllocation() : std::runtime_error("Metal allocation failed. Reduce the cache or context length.") {}
+};
 using Buffer = id<MTLBuffer>;
 using Pipeline = id<MTLComputePipelineState>;
 using Command = id<MTLCommandBuffer>;

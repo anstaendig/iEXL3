@@ -40,7 +40,8 @@ bool WeightSet::request() {
 void BankSet::prepare(GPU &gpu) {
     id<MTLFunction> fn=gpu.function(@"expert_input");
     args=[fn newArgumentEncoderWithBufferIndex:0];
-    require(args && args.encodedLength,"Expert argument buffer unavailable");
+    if(!args)throw MetalAllocation();
+    require(args.encodedLength,"Expert argument buffer unavailable");
     table=gpu.buffer(args.encodedLength,"Expert pointers");
     [args setArgumentBuffer:table offset:0];
     for(u32 i=0;i<buffers.size();++i)
@@ -155,7 +156,7 @@ Buffer GPU::buffer(size_t n, const char *label) {
         throw std::runtime_error(std::string(label ? label : "Metal buffer")+" requires "+
             std::to_string(n)+" bytes. The device limit is "+std::to_string(device.maxBufferLength)+".");
     Buffer b = [device newBufferWithLength:n options:MTLResourceStorageModeShared];
-    if (!b) throw std::runtime_error("Metal allocation failed. Reduce the cache or context length.");
+    if (!b) throw MetalAllocation();
     if (label) b.label = [NSString stringWithUTF8String:label];
     return b;
 }

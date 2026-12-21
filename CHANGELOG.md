@@ -4,6 +4,11 @@ All notable changes to **iEXL3** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Expert cache on A20 Pro:** The automatic 35B profile with six-bit dense weights and `8192` context grows the expert cache from `4096` to as much as `4608 MiB` after the first token. Six matched four-reply conversations on the physical iPhone Duo finished 6.15% sooner with identical tokens.
+
 ## [0.0.2] - 2026-12-21
 
 Turnkey iOS shader artifact distribution and App Store-ready `iEXL3Kit` packaging so downstream iOS apps can depend on `iEXL3` directly via SwiftPM + release artifacts without a sibling source checkout.

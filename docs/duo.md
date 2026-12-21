@@ -2816,3 +2816,22 @@ Elapsed times are changes in sums over matched rounds. Negative values are faste
 | 128 slots | 4 | 2 | -0.24% | +3.87% | -0.82% | 3/4 | +1.27% | 2/4 |
 
 Keep the current linear search. Groups of 64 reduced checks per eviction from 4,267 to 233 but saved just 0.27% overall, with two wins in four pairs. The other sizes increased total time. All three kept the same eviction sequence.
+
+### Growing the cache after the first token
+
+Raw records: [duo-a20-dec21-after-send.json](../Benchmarks/results/duo-a20-dec21-after-send.json).
+
+Each session prepared the engine for about two seconds, then sent a code or writing request and three new follow-ups. The fixed cache used 4,096 MiB. The two larger settings used 4,608 MiB in all 12 timed sessions. One allocated everything while opening. The other read the first prompt with 4,096 MiB and added the remaining Metal banks once the first token was ready.
+
+| Change | Period | Reference, s | Trial, s | Time | Faster | First text | Fewer misses |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed → all at open | Open | 3.338 | 3.498 | +4.82% | 0/6 | +11.25% | 191 |
+| Fixed → all at open | Follow-ups | 4.843 | 4.403 | -9.08% | 6/6 | -18.56% | 1,540 |
+| Fixed → all at open | Full | 8.181 | 7.902 | -3.41% | 6/6 | -0.22% | 1,731 |
+| Fixed → after the first token | Open | 3.338 | 3.285 | -1.58% | 3/6 | -5.03% | 179 |
+| Fixed → after the first token | Follow-ups | 4.843 | 4.393 | -9.30% | 6/6 | -18.07% | 1,540 |
+| Fixed → after the first token | Full | 8.181 | 7.678 | -6.15% | 6/6 | -10.05% | 1,719 |
+
+Whole conversations fell 8.73% on code and 3.65% on writing. Each policy ran once in every order position for each prompt. Eleven separate checks matched serial decoding on all 2,288 target draws. They include a refused Metal allocation, a 4,352 MiB ceiling and a cache reduction before the first prompt.
+
+Keep growth after the first token. It avoids the slower first reply seen when all banks are allocated at open.

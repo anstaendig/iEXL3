@@ -305,12 +305,26 @@ Engine::Engine(const char *folder,const char *library,IEXL3Options opts,IEXL3Pro
 #endif
     memoryCeiling=allocated+remaining;
     const u64 limit=remaining>guard ? remaining-guard : 0;
+    const KVLayout layout(opts,opts.batch,gpu.config);
+    u64 surplus=0;
+    if(gpu.a20Pro && gpu.config.legacy() && stats.mapped_bytes && !opts.cache_mib &&
+       opts.context==8192 && opts.batch==1024 && !(opts.flags&(IEXL3_KV4|IEXL3_KV8)) &&
+       source.expertHalfBits==5 && opts.resident_bits==6 && projection.halfBits==8) {
+        u64 reserve=MemoryPlan::freeReserve+MemoryPlan::maxStaging+
+                    MemoryPlan::workspaceGrowth(opts.batch,opts.context,gpu.config);
+        const u64 growth=layout.bound(opts.context)-layout.bound(attentionRows);
+        if(growth)reserve+=growth*(gpu.config.fullLayers()+u32(bool(draft)))+layout.bound(opts.context);
+        if(remaining>reserve)surplus=remaining-reserve;
+    }
     const u64 budget=plan.cacheBudget(limit);
-    pager=std::make_unique<Pager>(gpu,source,opts.batch,budget,opts.flags&IEXL3_LOOKAHEAD ? opts.forecast_depth : 0u,opts.read_parts);
+    const u64 goal=plan.cacheBudget(limit,surplus);
+    if(goal>budget)extraCapacity=goal;
+    gpu.executionStats.cache_budget_bytes=budget;
+    pager=std::make_unique<Pager>(gpu,source,opts.batch,budget,opts.flags&IEXL3_LOOKAHEAD ? opts.forecast_depth : 0u,
+                                  opts.read_parts,0,extraCapacity!=0);
     stats.cache_bytes=pager->size(); stats.cache_slots=pager->slots();
     if(pager->canShrink())cacheState=CacheState::ready;
     stats.batch=opts.batch;
-    const KVLayout layout(opts,opts.batch,gpu.config);
     stats.kv_bytes=layout.allLayers(bool(draft));
     gpu.executionStats.bound_kv_bytes=layout.bytes(attentionRows)*(gpu.config.fullLayers()+u32(bool(draft)));
     stats.resident_bits=opts.resident_bits;stats.expert_half_bits=source.expertHalfBits;

@@ -77,7 +77,8 @@ class Engine {
     std::unique_ptr<Draft> draft;
     std::unique_ptr<Pager> pager;
     IEXL3Stats stats{};
-    u64 memoryCeiling=0;
+    u64 memoryCeiling=0, extraCapacity=0;
+    void expandCache();
     u32 attentionRows=0;
     enum class CacheState { minimum, ready, requested };
     std::atomic<CacheState> cacheState{CacheState::minimum};
@@ -152,6 +153,7 @@ public:
     void startCacheTrace() {
         require(valid && !stats.position && !triedOpeningReads,"Cache replay requires an empty session");
         pager->startTrace();
+        extraCapacity=0;
     }
     u64 replayCache(u32 mib) const {
         require(!stats.cache_reductions,"Cannot replay a resized cache");
