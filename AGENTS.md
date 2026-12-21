@@ -43,6 +43,19 @@ Dependencies flow strictly bottom-up; never invert layer imports:
    - Caching, bank shrinking, 4 KiB page alignment, route forecasting, static/dynamic Metal specialization, constrained sampling, and 4-row MTP rollback must produce bit-identical output tokens, target logits, and RNG state compared against 1-row serial execution.
    - Never skip router-selected experts or silently degrade precision. Report only physical A20 Pro / iPhone hardware metrics for device performance; never extrapolate host or Simulator runs to phones.
 
+## Experiments
+
+Experiment work lives on the `experiments` branch. `main` receives only changes that were kept, by pull request.
+
+Finish each experiment with one commit before starting the next. An experiment is finished when its planned trials are validated, or it is stopped early and logged as partial. The commit contains:
+
+1. New rows in [`docs/duo-experiments.md`](docs/duo-experiments.md) with the next free IDs, for rejected and inconclusive results too. Existing rows stay as written. Update the keeps and family tables when a decision changes.
+2. The method and measurements in [`docs/duo.md`](docs/duo.md) when the result needs more than a row.
+3. The validated result file in `Benchmarks/results/`, checked for device identifiers, signing IDs and home paths.
+4. The engine change, only if it was kept, after `Tools/verify.sh` passes.
+
+Name the experiment IDs and the decision in the commit subject, such as `Experiments 2004-2006: keep cache growth after the first token`. Scratch probes and raw phone exports stay in the ignored `.research/` folder.
+
 ## Build & Verification
 
 Enable the pre-commit comment gate once per clone:
