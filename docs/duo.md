@@ -2929,3 +2929,30 @@ Each conversation has an opening message and three follow-ups. The table compare
 One run of the current engine took 10.39 s. Its other writing runs took 7.67–7.92 s. It stays in the record, so medians are the fair comparison here and averages are not.
 
 iOS ended the lab app twice during these sessions because the phone ran short of memory. Finished conversations were already saved. The two missing ones ran again after a restart. No earlier session in the phone’s remaining memory reports ended this way. The larger expert cache from [the growth test](#growing-the-cache-after-the-first-token) raised the app’s peak from 4.48 to 4.86 GiB, so memory headroom is the next measurement.
+
+### Memory headroom across the whole phone
+
+Raw records: [duo-a20-dec22-headroom.json](../Benchmarks/results/duo-a20-dec22-headroom.json).
+
+iOS ended the lab app twice on the night of December 21, both times with the larger cache that grows after the first token. These runs recorded memory for the whole phone 20 times a second to find out why.
+
+| Expert cache | Pinned at peak, GiB | Least free or reclaimable, GiB | App at peak, GiB |
+| ---: | ---: | ---: | ---: |
+| 4,096 MiB | 7.9–8.0 | 1.9 | 4.4 |
+| 4,352 MiB | 8.1–8.3 | 1.6 | 4.6 |
+| 4,608 MiB | 8.4–8.6 | 1.3 | 4.9 |
+
+The phone pins about 1.7 GiB before the model opens. The model’s own memory explains the rest, so none of these runs came near a limit.
+
+The phone’s own reports look different. In eight of eleven, 9.4–9.8 GiB was pinned while the lab app had its usual size. That is about 1.2 GiB more than in the sampled runs. The Neural Engine service was active in seven of those eight. In the remaining one, two copies of it were idle. It was idle in all three lower reports. Photo and video analysis was running at both kills. This points to Neural Engine work from iOS as the source of the extra memory, but the reports do not name its owner.
+
+With a cache of 4,096 MiB or an earlier test at 5,120, the lab app survived up to 9.68 GiB pinned. With 4,608 MiB it was ended at 9.76 and 9.78. The engine’s own check could not prevent this. It asks how much memory iOS allows the app, which was still 1.2 GiB in the sampled runs.
+
+The extra cache is worth having. The table compares each size with 4,096 MiB across 12 pairs.
+
+| Expert cache | Whole conversation | Pairs ahead | Follow-ups | Pairs ahead | Fewer reads |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,352 MiB | −3.1% | 10 of 12 | −6.1% | 12 of 12 | 10% |
+| 4,608 MiB | −6.1% | 11 of 12 | −9.9% | 12 of 12 | 18% |
+
+The next test keeps the larger cache and gives the extra part back when the phone runs short.
