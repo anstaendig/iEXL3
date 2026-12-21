@@ -4,6 +4,8 @@
 
 iEXL3 is a zero-dependency Swift 6, C++20/Objective-C++, and Metal 3.1/4 runtime engineered around the Apple A20 Pro GPU (Apple GPU family 10) and iPhone NVMe flash. It runs 35B-parameter Mixture-of-Experts models (`3B` active per token, `40` layers, `256` routed experts/layer) directly on iPhone by streaming compressed EXL3 experts from flash with clean-mmap resident weights, Metal 4 cooperative TensorOps prefill, and exact numerical parity.
 
+![How iEXL3 executes Qwen4-35B-A3B on Apple A20 Pro hardware: NVMe flash, unified memory and the 7-core GPU](docs/assets/a20-pro-execution.svg)
+
 ## Scope
 
 **What iEXL3 is:**
@@ -44,6 +46,8 @@ Measured across 3 rotating rounds with fresh session open, prefill, and 128-toke
 | **6-Language Replies** *(ZH/JA/RU/ES/FI/AR)* | **4-Row MTP** | **`38.20 tok/s`** | **`2.63 s`** | **`5.91 s`** | [`duo-a20-release-languages-5120.jsonl`](Benchmarks/results/duo-a20-release-languages-5120.jsonl) |
 
 ## Architecture Map
+
+![iEXL3 engine and layer architecture: Metal GPU layer, iEXL3Core, iEXL3Kit, and consumers](docs/assets/architecture.svg)
 
 ```text
 Shaders/                         Metal 3.1 kernels (EXL3 trellis + Hadamard, dense Q4-Q8/FP16, GDN, QSA + 3D mRoPE, 17-bank MoE, 1-bit sieve, Vision ViT)

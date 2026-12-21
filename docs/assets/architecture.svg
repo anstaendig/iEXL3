@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" fill="#e6eefb" role="img" aria-labelledby="title desc">
+  <title id="title">iEXL3 Engine Architecture</title>
+  <desc id="desc">Read from the bottom up. Metal libraries power the native core, which exposes a C ABI to the Swift SDK. Apps and the server use the SDK through SwiftPM.</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 500; text-anchor: middle }
+      .title { font-size: 30px; font-weight: 700; letter-spacing: -.5px; fill: #f5f8ff }
+      .layer { font-size: 18px; font-weight: 600; text-anchor: start; fill: currentColor }
+      .module, .link { text-anchor: start; fill: #b7c7da }
+      .icon { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round }
+    </style>
+    <g id="band">
+      <rect x="36" y="-44" width="1128" height="88" rx="18" fill="#101b2a" stroke="#28394f"/>
+      <g fill="#1a293c" stroke="#33445b">
+        <rect x="284" y="-22" width="204" height="44" rx="22"/>
+        <rect x="502" y="-22" width="204" height="44" rx="22"/>
+        <rect x="720" y="-22" width="204" height="44" rx="22"/>
+        <rect x="938" y="-22" width="204" height="44" rx="22"/>
+      </g>
+    </g>
+    <path id="up" d="M80 13v-26l-7 7m7-7 7 7" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </defs>
+
+  <rect x=".5" y=".5" width="1199" height="699" rx="24" fill="#0b111c" stroke="#283549"/>
+  <text class="title" x="600" y="61">iEXL3 Engine Architecture</text>
+
+  <g transform="translate(0 145)" color="#f0f5ff">
+    <use href="#band"/>
+    <g class="icon" transform="translate(80 0)">
+      <rect x="-16" y="-14" width="32" height="28" rx="5"/>
+      <path d="M-16-5h32m-25-4.5h1m5 0h1"/>
+    </g>
+    <text class="layer" x="114" y="6">Apps &amp; Server</text>
+    <text x="386" y="5">RillApp (iOS)</text>
+    <text x="604" y="5">iEXL3Lab</text>
+    <text x="822" y="5">OpenAI HTTP Server</text>
+    <text x="1040" y="5">CLI</text>
+  </g>
+  <use href="#up" y="214" stroke="#b8caff"/>
+  <text class="link" x="114" y="219">SwiftPM</text>
+
+  <g transform="translate(0 283)" color="#b8caff">
+    <use href="#band"/>
+    <path class="icon" d="M71-9 62 0l9 9m18-18 9 9-9 9m-5-23-8 28"/>
+    <text class="layer" x="114" y="-3">Swift 6 SDK</text>
+    <text class="module" x="114" y="19">iEXL3Kit</text>
+    <text x="386" y="5">Session &amp; Streaming</text>
+    <text x="604" y="5">Tokenizer</text>
+    <text x="822" y="5">Tools &amp; JSON Schema</text>
+    <text x="1040" y="5">Vision Input</text>
+  </g>
+  <use href="#up" y="352" stroke="#66e6ba"/>
+  <text class="link" x="114" y="357">C ABI</text>
+
+  <g transform="translate(0 421)" color="#66e6ba">
+    <use href="#band"/>
+    <path class="icon" d="M63-7 80-16 97-7 80 2ZM63 0l17 9 17-9M63 7l17 9 17-9"/>
+    <text class="layer" x="114" y="-3">Native Core</text>
+    <text class="module" x="114" y="19">iEXL3Core</text>
+    <text x="386" y="5" fill="#ffc370">NVMe Expert Pager</text>
+    <text x="604" y="5" fill="#66e6ba">Clean-mmap Store</text>
+    <text x="822" y="5" fill="#c7a8ff">4-Row MTP Rollback</text>
+    <text x="1040" y="5" fill="#6cd6ff">Metal ViT Encoder</text>
+  </g>
+  <use href="#up" y="490" stroke="#6cd6ff"/>
+  <text class="link" x="114" y="495">Metal Libraries</text>
+
+  <g transform="translate(0 559)" color="#6cd6ff">
+    <use href="#band"/>
+    <g class="icon" transform="translate(80 0)">
+      <rect x="-13" y="-13" width="26" height="26" rx="4"/>
+      <rect x="-6" y="-6" width="12" height="12" rx="2"/>
+      <path d="M-6-17v4M0-17v4M6-17v4M-6 13v4M0 13v4M6 13v4M-17-6h4M-17 0h4M-17 6h4M13-6h4M13 0h4M13 6h4"/>
+    </g>
+    <text class="layer" x="114" y="6">Apple Metal GPU</text>
+    <text x="386" y="5">EXL3 Trellis Kernels</text>
+    <text x="604" y="5">GDN &amp; QSA Attention</text>
+    <text x="822" y="5">Metal 4 TensorOps</text>
+    <text x="1040" y="5">1-Bit Draft Sieve</text>
+  </g>
+
+  <text x="216" y="657">Zero External Dependencies</text>
+  <circle cx="408" cy="652" r="2.5" fill="#788faa"/>
+  <text x="600" y="657">Bit-Exact Speculative Parity</text>
+  <circle cx="792" cy="652" r="2.5" fill="#788faa"/>
+  <text x="984" y="657">Built for Apple A20 Pro</text>
+</svg>

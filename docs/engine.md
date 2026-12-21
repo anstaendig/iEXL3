@@ -6,6 +6,8 @@ For CLI flags, OpenAI wire payloads, and API signatures, see [`docs/reference.md
 
 The Duo optimizations require a physical iOS device with the measured GPU name `Apple A20 Pro GPU` and support for Apple GPU family 10. Other GPUs and unrecognized names keep the existing dispatch and cache policies. The fast paths still check model geometry, library support and memory limits where applicable.
 
+![How iEXL3 executes Qwen4-35B-A3B on Apple A20 Pro hardware: NVMe flash, unified memory and the 7-core GPU](assets/a20-pro-execution.svg)
+
 ---
 
 ## 1. Core Problem & Design Philosophy
@@ -243,6 +245,8 @@ iOS terminates foreground apps based on **private dirty memory (`phys_footprint`
 ## 7. Runtime Stack & Capabilities
 
 Dependencies flow strictly bottom-up without circular layers or runtime bloat:
+
+![iEXL3 engine and layer architecture: Metal GPU layer, iEXL3Core, iEXL3Kit, and consumers](assets/architecture.svg)
 
 ```mermaid
 flowchart BT

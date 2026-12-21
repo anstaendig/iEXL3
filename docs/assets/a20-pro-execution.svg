@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">How a 35B Model Runs on iPhone (Apple A20 Pro)</title>
+  <desc id="desc">The router selects eight of 256 experts per layer. Shared buffers let the GPU use weights in unified memory directly. The 4-row MTP figure is the median for English replies with a 5 GB cache. Warm reopen is the best rounded time in the reference suite.</desc>
+  <defs>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 500; text-anchor: middle; fill: #b7c7da }
+      .title { font-size: 30px; font-weight: 700; letter-spacing: -.5px; fill: #f5f8ff }
+      .stage { font-size: 18px; font-weight: 600 }
+      .label { font-size: 16px; font-weight: 600; fill: #f1f5fc }
+      .metric { font-size: 36px; font-weight: 700; letter-spacing: -.6px }
+      .flash { fill: #ffc370 }
+      .memory { fill: #66e6ba }
+      .gpu { fill: #6cd6ff }
+      .loop { fill: #c7a8ff }
+      .steps text { font-size: 14px }
+    </style>
+    <g id="drive" stroke="#ffbf62" stroke-width="2" stroke-linejoin="round">
+      <path d="M-44 0v12L0 33l44-21V0" fill="#57391e"/>
+      <path d="M0 21v12l44-21V0" fill="#38291d"/>
+      <path d="M-44 0 0-21 44 0 0 21Z" fill="#815326"/>
+      <path d="M-34 11l9 4" stroke-linecap="round" stroke="#ffdb9f"/>
+    </g>
+    <g id="die" stroke="#62e4b7" stroke-width="2" stroke-linejoin="round">
+      <path d="M-45 0v7L0 29l45-22V0" fill="#165a4e"/>
+      <path d="M0 22v7L45 7V0" fill="#113b37"/>
+      <path d="M-45 0 0-22 45 0 0 22Z" fill="#22745f"/>
+    </g>
+    <path id="flow" d="M-114 0H114m-13-12 13 12-13 12" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </defs>
+
+  <rect x=".5" y=".5" width="1199" height="699" rx="24" fill="#0b111c" stroke="#283549"/>
+  <text class="title" x="600" y="61">How a 35B Model Runs on iPhone <tspan fill="#acbed6">(Apple A20 Pro)</tspan></text>
+
+  <g transform="translate(216 151)">
+    <use href="#drive" y="5"/>
+    <use href="#drive" y="-15"/>
+    <path d="M-16-15 0-23 16-15 0-7Z" fill="#ffc370"/>
+  </g>
+  <g transform="translate(408 151)">
+    <text class="flash" y="-22">Streams only 8 of 256 experts</text>
+    <use href="#flow" stroke="#ffbc60"/>
+    <text y="32">KNN Lookahead</text>
+  </g>
+  <g transform="translate(600 151)">
+    <use href="#die" y="12"/>
+    <use href="#die" y="-3"/>
+    <use href="#die" y="-18"/>
+    <path d="M-21-19-9-13M-10-24 2-18M1-29 13-23M0-8 22-19" stroke="#99f9d5" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(792 151)">
+    <text class="memory" y="-22">Zero-copy Metal buffers</text>
+    <use href="#flow" stroke="#5dddb6"/>
+  </g>
+  <g transform="translate(984 151)" stroke="#6cd6ff" stroke-width="2" stroke-linejoin="round">
+    <path d="M-46 0v10L0 33l46-23V0" fill="#145678"/>
+    <path d="M0 23v10l46-23V0" fill="#103550"/>
+    <path d="M-46 0 0-23 46 0 0 23Z" fill="#164967"/>
+    <path d="M-28 0v-12L0-26l28 14V0L0 14Z" fill="#1974a1"/>
+    <path d="M0 2v12L28 0v-12Z" fill="#105278"/>
+    <path d="M-28-12 0-26 28-12 0 2Z" fill="#50b9eb"/>
+    <path d="M-37 5v9m9-5v10m9-5v9m9-5v10M37 5v9m-9-5v10m-9-5v9m-9-5v10"/>
+  </g>
+
+  <path d="M408 281v225M792 281v225" stroke="#2b384a"/>
+  <g transform="translate(216 0)">
+    <text class="stage flash" y="225">NVMe Flash</text>
+    <text y="249">On Disk</text>
+    <text class="label" y="330">35B EXL3 Weights</text>
+    <text y="355">Compressed on flash</text>
+    <text class="label" y="439">Read-Only Resident Store</text>
+    <text y="464">Memory-mapped</text>
+  </g>
+  <g transform="translate(600 0)">
+    <text class="stage memory" y="225">Unified Memory</text>
+    <text y="249">12 GB · Jetsam-Safe</text>
+    <text class="label" y="303">Clean-mmap Weights</text>
+    <text y="328">Zero dirty weight RAM</text>
+    <text class="label" y="382">17-Bank Expert Cache</text>
+    <text y="407">1.5–5.0 GB</text>
+    <path d="M-108 428H108" stroke="#60dab2" stroke-width="12" stroke-dasharray="8 5"/>
+    <text class="label" y="474">KV &amp; Recurrent State</text>
+    <text y="499">Grows on demand</text>
+  </g>
+  <g transform="translate(984 0)">
+    <text class="stage gpu" y="225">Apple A20 Pro GPU</text>
+    <text y="249">7 Cores · Metal 4</text>
+    <text class="label" y="303">Metal 4 TensorOps</text>
+    <text y="328">Fast prompt prefill</text>
+    <text class="stage loop" y="382">4-Row Speculative Loop</text>
+    <g class="steps">
+      <text x="-140" y="410">Draft 3</text>
+      <text x="-17" y="410">Verify 4 in parallel</text>
+      <text x="126" y="410">Exact output</text>
+    </g>
+    <path d="M-104 405h14m-5-5 5 5-5 5M55 405h14m-5-5 5 5-5 5M126 420v2q0 10-10 10h-246q-10 0-10-10v-2m-5 5 5-5 5 5" fill="none" stroke="#b899ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text class="label" y="474">Streaming Metal Vision</text>
+    <text y="499">0 MB retained RAM</text>
+  </g>
+
+  <rect x="36" y="548" width="1128" height="120" rx="18" fill="#121e2e" stroke="#28394f"/>
+  <path d="M408 576v64M792 576v64" stroke="#334359"/>
+  <text class="metric loop" x="216" y="607">51.2 tok/s</text>
+  <text x="216" y="638">A20 Pro 4-row MTP</text>
+  <text class="metric flash" x="600" y="607">0.5 s</text>
+  <text x="600" y="638">Warm reopen</text>
+  <text class="metric memory" x="984" y="607">0 B</text>
+  <text x="984" y="638">Dirty weight RAM</text>
+</svg>
