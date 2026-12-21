@@ -2910,3 +2910,22 @@ The probe ran twice at the nominal thermal state. It prepared 162 µs of GPU wor
 The idle GPU often ran the same work at about a third of its speed, 522–526 µs instead of 162. That did not happen in every group, so the first two rows vary with the wait. With the tiny command it never happened.
 
 A memory flag cannot replace an event. A running command kept reading the old value until it reached its limit.
+
+### Shorter handoffs between the GPU and CPU
+
+Raw records: [duo-a20-dec21-handoff.json](../Benchmarks/results/duo-a20-dec21-handoff.json).
+
+Each conversation has an opening message and three follow-ups. The table compares each change with the current engine in the same round. The first three changes ran twice for each prompt in one session. The last three ran once for each prompt in a second session.
+
+| Change | Whole conversation, median | Pairs ahead | Follow-ups, median | Pairs ahead |
+| --- | ---: | ---: | ---: | ---: |
+| Poll and submit early | −3.0% | 4 of 4 | −4.1% | 4 of 4 |
+| Poll, submit early, read forecasts alongside | −1.6% | 2 of 4 | −3.3% | 3 of 4 |
+| Read forecasts alongside | −0.6% | 2 of 4 | +0.1% | 2 of 4 |
+| Poll | −1.8% | 2 of 2 | −3.6% | 2 of 2 |
+| Submit early | +2.5% | 1 of 2 | −1.1% | 2 of 2 |
+| Poll with yields, submit early | −1.7% | 2 of 2 | −1.6% | 1 of 2 |
+
+One run of the current engine took 10.39 s. Its other writing runs took 7.67–7.92 s. It stays in the record, so medians are the fair comparison here and averages are not.
+
+iOS ended the lab app twice during these sessions because the phone ran short of memory. Finished conversations were already saved. The two missing ones ran again after a restart. No earlier session in the phone’s remaining memory reports ended this way. The larger expert cache from [the growth test](#growing-the-cache-after-the-first-token) raised the app’s peak from 4.48 to 4.86 GiB, so memory headroom is the next measurement.
