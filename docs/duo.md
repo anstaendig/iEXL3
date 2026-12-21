@@ -2835,3 +2835,21 @@ Each session prepared the engine for about two seconds, then sent a code or writ
 Whole conversations fell 8.73% on code and 3.65% on writing. Each policy ran once in every order position for each prompt. Eleven separate checks matched serial decoding on all 2,288 target draws. They include a refused Metal allocation, a 4,352 MiB ceiling and a cache reduction before the first prompt.
 
 Keep growth after the first token. It avoids the slower first reply seen when all banks are allocated at open.
+
+### Where the time goes with six-bit weights
+
+Raw records: [duo-a20-dec20-six-storage.json](../Benchmarks/results/duo-a20-dec20-six-storage.json), [duo-a20-dec21-stage-clocks.json](../Benchmarks/results/duo-a20-dec21-stage-clocks.json).
+
+These runs use six-bit dense weights, paired prompt panels unless noted, and 8,192 context. They record when each command was submitted, started and finished, and when each flash read ran. The recording adds overhead, so these times do not count as speed results.
+
+| Prompt | Phase | Window, ms | GPU busy | Reads while the GPU waits, ms |
+| --- | --- | ---: | ---: | ---: |
+| Writing, 51 tokens | Prompt | 2,081 | 28% | 1,137 |
+| Writing, 51 tokens | Reply | 1,992 | 75% | 236 |
+| 627 tokens | Prompt | 4,265 | 35% | 2,201 |
+| 627 tokens | Reply | 723 | 53% | 69 |
+| 3,652 tokens, one panel at a time | Prompt | 11,593 | 83% | 746 |
+
+Replaying the recorded dependencies at the original speed reproduced every window. With reads 1.5 times as fast, predicted replies gained 10.3% on code, 6.9% on writing, 5.0% after 627 tokens and 6.6% after 3,652 tokens. With instant reads the limits are 22.7%, 13.5%, 9.7% and 15.2%.
+
+The reply windows after long prompts include a slow first pass. Metal needs hundreds of milliseconds to bring back weights that the prompt did not use. That explains why the GPU looks less busy in those replies.
