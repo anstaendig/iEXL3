@@ -1,0 +1,40 @@
+[
+  {
+    "id": "K2",
+    "repository": "kindlingai/Qwen4-35B-A3B-exlr8-k2-k3-k4",
+    "revision": "73fae1d0c5861237fa3f8b046edf25f8b27bdb4f",
+    "trunkRevision": "3ab35cc37ccfbb31ae78d7625b51bef6013c620f",
+    "files": [
+      {
+        "name": "tiktoken.model",
+        "size": 4827458,
+        "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+      },
+      {
+        "name": "ngram_embedding.safetensors",
+        "size": 20800491544,
+        "sha256": "6250caaf5ddfde094eabcffbf0ae712029b85b2d9a01a951d0ba9c5e9427ee13"
+      },
+      {
+        "name": "config.json",
+        "size": 4272,
+        "sha256": "2ebbcc7dc02298dbc0d2070060878ab5de46d12dc318c441a857ed558e647095"
+      },
+      {
+        "name": "model-00001-of-00002.safetensors",
+        "size": 2486575892,
+        "sha256": "71c30a890498a2438d83ff0b50b688b6703d7607a8c01ec4f1e549bf11efaa32"
+      },
+      {
+        "name": "model-00002-of-00002.safetensors",
+        "size": 8238071808,
+        "sha256": "c839d44f72ac015d1b5e9a3b2574ac48338f75ad1896c2e1c5db832f48e3f817"
+      }
+    ],
+    "predictor": {
+      "name": "mtp2.safetensors",
+      "size": 260098981,
+      "sha256": "8c2648887133c8de9c1ce34bcf46df6aabd86fff0183b0b2a83dceb44548791c"
+    }
+  }
+]

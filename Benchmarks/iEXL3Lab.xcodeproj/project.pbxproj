@@ -1,0 +1,623 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03CAB2B93750CE0CAB55E810 /* nv-files.json in Resources */ = {isa = PBXBuildFile; fileRef = 4E634434C30F88E2A63C4F14 /* nv-files.json */; };
+		0666211FC6AEC9F1EE317FF0 /* Turn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F15125819DBBC090DD10EB2 /* Turn.swift */; };
+		0C4EA18207AC782064B6B115 /* Sieve.metal in Sources */ = {isa = PBXBuildFile; fileRef = 67A597A6AF32FD2ACF1BFA6E /* Sieve.metal */; };
+		138048A5C5ADD63A0F63AEE8 /* IEXL3Tensor.metallib in Resources */ = {isa = PBXBuildFile; fileRef = 8F6D4D17B83E47D0AB858E2D /* IEXL3Tensor.metallib */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		163D7AE575017E2C15FE5A3A /* Experts.metal in Sources */ = {isa = PBXBuildFile; fileRef = FE1F77A2E75E606EB9EA1110 /* Experts.metal */; };
+		188DF32D835DCE616E8FCF0F /* Dense.metal in Sources */ = {isa = PBXBuildFile; fileRef = F7B2EF99CA65B46FD2DB4CF4 /* Dense.metal */; };
+		27365DD5BF757A0765C7A60E /* Lab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0831F330464B8E9EFF507B62 /* Lab.swift */; };
+		2F12D8EDA8EC5576C9016692 /* Reuse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2AA9688D1C3DB1D92FBF81 /* Reuse.swift */; };
+		2FFBB5B4ECF531628E96C7AD /* TrialQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857AECD2DA85C155CFD7DFBF /* TrialQueue.swift */; };
+		694C44B0DD63B55586805A18 /* Draft.metal in Sources */ = {isa = PBXBuildFile; fileRef = AF857D4708ECAEDAA8728C76 /* Draft.metal */; };
+		77AC06CD50CF267ACCF8FC49 /* Workloads.json in Resources */ = {isa = PBXBuildFile; fileRef = 34A91D9E3DBC76C0FE74AE73 /* Workloads.json */; };
+		8A71DA05A41D77DD2FD510F6 /* iEXL3Kit in Frameworks */ = {isa = PBXBuildFile; productRef = D05001E67D72ADB04E33C5F5 /* iEXL3Kit */; };
+		A4830D17E19BD6FC602B09E6 /* ComparisonSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38F1CFC0EB090D14876FF2AA /* ComparisonSummary.swift */; };
+		B906CC6811BF670C9E0588AA /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B484CFB508C8A1C5AC2D22F0 /* Metal.framework */; };
+		C182211AD9D0423AB60494C7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8678F5F78B432EB49FB5F85B /* Foundation.framework */; };
+		C193FBBA2EC5C75778701B85 /* State.metal in Sources */ = {isa = PBXBuildFile; fileRef = CD48AEA14388CDAA16247FCD /* State.metal */; };
+		C83DCE820169050680356B6C /* Prompt.metal in Sources */ = {isa = PBXBuildFile; fileRef = EBDE87B281DA6DF97CC67F27 /* Prompt.metal */; };
+		CF76E5600BD385C39FAFBB50 /* Attention.metal in Sources */ = {isa = PBXBuildFile; fileRef = BF3E6F1B05B6C8939F444F36 /* Attention.metal */; };
+		DB9FD70FFC713C842062D61E /* ComparisonPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E17CABDA671C75DAD3F7C97 /* ComparisonPlan.swift */; };
+		DCF64C20E0FD2D4ED7D57076 /* TensorFold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389CD6EB278AED3D1D7FDC0B /* TensorFold.swift */; };
+		E4AEFBFF013F0B3390BD8733 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5DE3EF78A0E68B94A33A9AD /* Transfer.swift */; };
+		E77FAAD7F1354D9382265134 /* Comparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D069E52E42EED52F352065 /* Comparison.swift */; };
+		E961B392DE68A8C4ADDA87A0 /* Prepare.metal in Sources */ = {isa = PBXBuildFile; fileRef = 940FFFA13C2E21579C8DAD41 /* Prepare.metal */; };
+		F87948969079997FE989F23F /* Vision.metal in Sources */ = {isa = PBXBuildFile; fileRef = C39B5AF2358B452DA99F54EE /* Vision.metal */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F0AA3EAC7D2E937266098F23 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0A77772C3DFA3A6161120C5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9A2A21C01279CD12F776CDF8;
+			remoteInfo = IEXL3Tensor;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0012A0BB0E38E1AE9FBC5701 /* Baseline.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Baseline.h; sourceTree = "<group>"; };
+		0831F330464B8E9EFF507B62 /* Lab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lab.swift; sourceTree = "<group>"; };
+		0F15125819DBBC090DD10EB2 /* Turn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Turn.swift; sourceTree = "<group>"; };
+		1717BC2E449AEB9C997C59A6 /* iEXL3Lab.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iEXL3Lab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1C2AA9688D1C3DB1D92FBF81 /* Reuse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reuse.swift; sourceTree = "<group>"; };
+		22354CE33062298DB119DFBB /* RillEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RillEngine; path = ..; sourceTree = SOURCE_ROOT; };
+		25A6273E68241629E43E24FF /* Packing.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Packing.h; sourceTree = "<group>"; };
+		27D069E52E42EED52F352065 /* Comparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Comparison.swift; sourceTree = "<group>"; };
+		34A91D9E3DBC76C0FE74AE73 /* Workloads.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Workloads.json; sourceTree = "<group>"; };
+		389CD6EB278AED3D1D7FDC0B /* TensorFold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TensorFold.swift; sourceTree = "<group>"; };
+		38F1CFC0EB090D14876FF2AA /* ComparisonSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComparisonSummary.swift; sourceTree = "<group>"; };
+		4E634434C30F88E2A63C4F14 /* nv-files.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "nv-files.json"; sourceTree = "<group>"; };
+		67A597A6AF32FD2ACF1BFA6E /* Sieve.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Sieve.metal; sourceTree = "<group>"; };
+		7151F6F0A5EE1B145E11D309 /* Trellis.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Trellis.h; sourceTree = "<group>"; };
+		7E17CABDA671C75DAD3F7C97 /* ComparisonPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComparisonPlan.swift; sourceTree = "<group>"; };
+		857AECD2DA85C155CFD7DFBF /* TrialQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialQueue.swift; sourceTree = "<group>"; };
+		8678F5F78B432EB49FB5F85B /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		8F6D4D17B83E47D0AB858E2D /* IEXL3Tensor.metallib */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "archive.metal-library"; path = IEXL3Tensor.metallib; sourceTree = BUILT_PRODUCTS_DIR; };
+		940FFFA13C2E21579C8DAD41 /* Prepare.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Prepare.metal; sourceTree = "<group>"; };
+		A724A9BF9F77D069371A21E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		AF857D4708ECAEDAA8728C76 /* Draft.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Draft.metal; sourceTree = "<group>"; };
+		B484CFB508C8A1C5AC2D22F0 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		BF3E6F1B05B6C8939F444F36 /* Attention.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Attention.metal; sourceTree = "<group>"; };
+		C39B5AF2358B452DA99F54EE /* Vision.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Vision.metal; sourceTree = "<group>"; };
+		CA3861890D64C03E5F5E7D14 /* Common.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Common.h; sourceTree = "<group>"; };
+		CD48AEA14388CDAA16247FCD /* State.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = State.metal; sourceTree = "<group>"; };
+		EBDE87B281DA6DF97CC67F27 /* Prompt.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Prompt.metal; sourceTree = "<group>"; };
+		EFD86EF6D79F0DA7F06BD1D7 /* KVCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = KVCache.h; sourceTree = "<group>"; };
+		F5DE3EF78A0E68B94A33A9AD /* Transfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transfer.swift; sourceTree = "<group>"; };
+		F7B2EF99CA65B46FD2DB4CF4 /* Dense.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Dense.metal; sourceTree = "<group>"; };
+		FE1F77A2E75E606EB9EA1110 /* Experts.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Experts.metal; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CBEDB3B50238F857AECE2F92 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8A71DA05A41D77DD2FD510F6 /* iEXL3Kit in Frameworks */,
+				B906CC6811BF670C9E0588AA /* Metal.framework in Frameworks */,
+				C182211AD9D0423AB60494C7 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		28A91D8739DC5D0F14075F8E /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				22354CE33062298DB119DFBB /* RillEngine */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		613C8BACE37092443ACD0FF2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1717BC2E449AEB9C997C59A6 /* iEXL3Lab.app */,
+				8F6D4D17B83E47D0AB858E2D /* IEXL3Tensor.metallib */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B05A51F0D360B14FF9FCEDA0 /* Shaders */ = {
+			isa = PBXGroup;
+			children = (
+				BF3E6F1B05B6C8939F444F36 /* Attention.metal */,
+				CA3861890D64C03E5F5E7D14 /* Common.h */,
+				F7B2EF99CA65B46FD2DB4CF4 /* Dense.metal */,
+				AF857D4708ECAEDAA8728C76 /* Draft.metal */,
+				FE1F77A2E75E606EB9EA1110 /* Experts.metal */,
+				EFD86EF6D79F0DA7F06BD1D7 /* KVCache.h */,
+				25A6273E68241629E43E24FF /* Packing.h */,
+				940FFFA13C2E21579C8DAD41 /* Prepare.metal */,
+				67A597A6AF32FD2ACF1BFA6E /* Sieve.metal */,
+				CD48AEA14388CDAA16247FCD /* State.metal */,
+				7151F6F0A5EE1B145E11D309 /* Trellis.h */,
+				C39B5AF2358B452DA99F54EE /* Vision.metal */,
+			);
+			name = Shaders;
+			path = ../Shaders;
+			sourceTree = "<group>";
+		};
+		C73DEBA39135795B204DFC13 /* Phone */ = {
+			isa = PBXGroup;
+			children = (
+				0012A0BB0E38E1AE9FBC5701 /* Baseline.h */,
+				27D069E52E42EED52F352065 /* Comparison.swift */,
+				7E17CABDA671C75DAD3F7C97 /* ComparisonPlan.swift */,
+				38F1CFC0EB090D14876FF2AA /* ComparisonSummary.swift */,
+				A724A9BF9F77D069371A21E1 /* Info.plist */,
+				0831F330464B8E9EFF507B62 /* Lab.swift */,
+				1C2AA9688D1C3DB1D92FBF81 /* Reuse.swift */,
+				389CD6EB278AED3D1D7FDC0B /* TensorFold.swift */,
+				F5DE3EF78A0E68B94A33A9AD /* Transfer.swift */,
+				857AECD2DA85C155CFD7DFBF /* TrialQueue.swift */,
+				0F15125819DBBC090DD10EB2 /* Turn.swift */,
+				34A91D9E3DBC76C0FE74AE73 /* Workloads.json */,
+			);
+			path = Phone;
+			sourceTree = "<group>";
+		};
+		DE87278BDB567C13141CCB9F = {
+			isa = PBXGroup;
+			children = (
+				4E634434C30F88E2A63C4F14 /* nv-files.json */,
+				FE8E623FAD5B36AFC0FC98EF /* Accelerators */,
+				28A91D8739DC5D0F14075F8E /* Packages */,
+				C73DEBA39135795B204DFC13 /* Phone */,
+				B05A51F0D360B14FF9FCEDA0 /* Shaders */,
+				E18983095E5FFE7FAE257600 /* Frameworks */,
+				613C8BACE37092443ACD0FF2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E18983095E5FFE7FAE257600 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				8678F5F78B432EB49FB5F85B /* Foundation.framework */,
+				B484CFB508C8A1C5AC2D22F0 /* Metal.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		FE8E623FAD5B36AFC0FC98EF /* Accelerators */ = {
+			isa = PBXGroup;
+			children = (
+				EBDE87B281DA6DF97CC67F27 /* Prompt.metal */,
+			);
+			name = Accelerators;
+			path = ../Accelerators;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4DEB16C9D033F18AA3931F5D /* iEXL3Lab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 02ACA32499DB8886751149D0 /* Build configuration list for PBXNativeTarget "iEXL3Lab" */;
+			buildPhases = (
+				26DC08A21C457E5F27175603 /* Sources */,
+				78AE1B84E9F0D9D879C45AB8 /* Resources */,
+				CBEDB3B50238F857AECE2F92 /* Frameworks */,
+				32233F5A3E1A6D013F30BE46 /* Record benchmark source identity */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3E560CC92B8E468349146833 /* PBXTargetDependency */,
+			);
+			name = iEXL3Lab;
+			packageProductDependencies = (
+				D05001E67D72ADB04E33C5F5 /* iEXL3Kit */,
+			);
+			productName = iEXL3Lab;
+			productReference = 1717BC2E449AEB9C997C59A6 /* iEXL3Lab.app */;
+			productType = "com.apple.product-type.application";
+		};
+		9A2A21C01279CD12F776CDF8 /* IEXL3Tensor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9A42896C3336FE7B2D900B0C /* Build configuration list for PBXNativeTarget "IEXL3Tensor" */;
+			buildPhases = (
+				37C2ED9B05AB4DD944816484 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = IEXL3Tensor;
+			packageProductDependencies = (
+			);
+			productName = IEXL3Tensor;
+			productReference = 8F6D4D17B83E47D0AB858E2D /* IEXL3Tensor.metallib */;
+			productType = "com.apple.product-type.metal-library";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C0A77772C3DFA3A6161120C5 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					4DEB16C9D033F18AA3931F5D = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = EDD2313F8871451E94BA20A8 /* Build configuration list for PBXProject "iEXL3Lab" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = DE87278BDB567C13141CCB9F;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F2E5A8AABE6695945D921F96 /* XCLocalSwiftPackageReference ".." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 613C8BACE37092443ACD0FF2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				9A2A21C01279CD12F776CDF8 /* IEXL3Tensor */,
+				4DEB16C9D033F18AA3931F5D /* iEXL3Lab */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		78AE1B84E9F0D9D879C45AB8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				77AC06CD50CF267ACCF8FC49 /* Workloads.json in Resources */,
+				03CAB2B93750CE0CAB55E810 /* nv-files.json in Resources */,
+				138048A5C5ADD63A0F63AEE8 /* IEXL3Tensor.metallib in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		32233F5A3E1A6D013F30BE46 /* Record benchmark source identity */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../Sources",
+				"$(SRCROOT)/../Shaders",
+				"$(SRCROOT)/../Accelerators",
+				"$(SRCROOT)/Phone",
+				"$(SRCROOT)/../Package.swift",
+				"$(SRCROOT)/Lab.yml",
+				"$(SRCROOT)/nv-files.json",
+				"$(SRCROOT)/../Support/ExtraMemory.entitlements",
+				"$(SRCROOT)/../Tools/benchmark-source.py",
+			);
+			name = "Record benchmark source identity";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/iEXL3Source.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/python3 -B \"$SRCROOT/../Tools/benchmark-source.py\" \"$SCRIPT_OUTPUT_FILE_0\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		26DC08A21C457E5F27175603 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF76E5600BD385C39FAFBB50 /* Attention.metal in Sources */,
+				E77FAAD7F1354D9382265134 /* Comparison.swift in Sources */,
+				DB9FD70FFC713C842062D61E /* ComparisonPlan.swift in Sources */,
+				A4830D17E19BD6FC602B09E6 /* ComparisonSummary.swift in Sources */,
+				188DF32D835DCE616E8FCF0F /* Dense.metal in Sources */,
+				694C44B0DD63B55586805A18 /* Draft.metal in Sources */,
+				163D7AE575017E2C15FE5A3A /* Experts.metal in Sources */,
+				27365DD5BF757A0765C7A60E /* Lab.swift in Sources */,
+				E961B392DE68A8C4ADDA87A0 /* Prepare.metal in Sources */,
+				2F12D8EDA8EC5576C9016692 /* Reuse.swift in Sources */,
+				0C4EA18207AC782064B6B115 /* Sieve.metal in Sources */,
+				C193FBBA2EC5C75778701B85 /* State.metal in Sources */,
+				DCF64C20E0FD2D4ED7D57076 /* TensorFold.swift in Sources */,
+				E4AEFBFF013F0B3390BD8733 /* Transfer.swift in Sources */,
+				2FFBB5B4ECF531628E96C7AD /* TrialQueue.swift in Sources */,
+				0666211FC6AEC9F1EE317FF0 /* Turn.swift in Sources */,
+				F87948969079997FE989F23F /* Vision.metal in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		37C2ED9B05AB4DD944816484 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C83DCE820169050680356B6C /* Prompt.metal in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3E560CC92B8E468349146833 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9A2A21C01279CD12F776CDF8 /* IEXL3Tensor */;
+			targetProxy = F0AA3EAC7D2E937266098F23 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		07BBD3A780A9D100D33434EB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		1DCD4F730E5800ADF553CC49 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MTL_FAST_MATH = YES;
+				MTL_LANGUAGE_REVISION = Metal40;
+				PRODUCT_NAME = IEXL3Tensor;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		36434E75F19CAA4A45B6D7FD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(IEXL3_ENTITLEMENTS_$(IEXL3_EXTRA_MEMORY))";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../.build/tf-lab/include";
+				IEXL3_ENTITLEMENTS_YES = ../Support/ExtraMemory.entitlements;
+				IEXL3_EXTRA_MEMORY = NO;
+				INFOPLIST_FILE = Phone/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "iEXL3 Lab";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../.build/tf-lab/$(PLATFORM_NAME)";
+				MARKETING_VERSION = 1.0;
+				MTL_FAST_MATH = YES;
+				MTL_LANGUAGE_REVISION = Metal31;
+				MTL_PREPROCESSOR_DEFINITIONS = "IEXL3_STATIC_35B=1";
+				OTHER_LDFLAGS = "-ltfqwen4";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.iexl3.lab$(DEVELOPMENT_TEAM)";
+				PRODUCT_NAME = iEXL3Lab;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Phone/Baseline.h";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		502D5587A585D45A7ABFF4F3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MTL_FAST_MATH = YES;
+				MTL_LANGUAGE_REVISION = Metal40;
+				PRODUCT_NAME = IEXL3Tensor;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		676A23DDA0F0EF8B917A9498 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(IEXL3_ENTITLEMENTS_$(IEXL3_EXTRA_MEMORY))";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../.build/tf-lab/include";
+				IEXL3_ENTITLEMENTS_YES = ../Support/ExtraMemory.entitlements;
+				IEXL3_EXTRA_MEMORY = NO;
+				INFOPLIST_FILE = Phone/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "iEXL3 Lab";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../.build/tf-lab/$(PLATFORM_NAME)";
+				MARKETING_VERSION = 1.0;
+				MTL_FAST_MATH = YES;
+				MTL_LANGUAGE_REVISION = Metal31;
+				MTL_PREPROCESSOR_DEFINITIONS = "IEXL3_STATIC_35B=1";
+				OTHER_LDFLAGS = "-ltfqwen4";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.iexl3.lab$(DEVELOPMENT_TEAM)";
+				PRODUCT_NAME = iEXL3Lab;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Phone/Baseline.h";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A5DD77808F8520ECE0A76A96 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		02ACA32499DB8886751149D0 /* Build configuration list for PBXNativeTarget "iEXL3Lab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				676A23DDA0F0EF8B917A9498 /* Debug */,
+				36434E75F19CAA4A45B6D7FD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9A42896C3336FE7B2D900B0C /* Build configuration list for PBXNativeTarget "IEXL3Tensor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				502D5587A585D45A7ABFF4F3 /* Debug */,
+				1DCD4F730E5800ADF553CC49 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		EDD2313F8871451E94BA20A8 /* Build configuration list for PBXProject "iEXL3Lab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07BBD3A780A9D100D33434EB /* Debug */,
+				A5DD77808F8520ECE0A76A96 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		F2E5A8AABE6695945D921F96 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D05001E67D72ADB04E33C5F5 /* iEXL3Kit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = iEXL3Kit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = C0A77772C3DFA3A6161120C5 /* Project object */;
+}

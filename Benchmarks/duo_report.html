@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone Duo · iEXL3 Lab comparison</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--paper:light-dark(#fafaf7,#10161b);--ink:light-dark(#142627,#f3f5ef);--dim:light-dark(#536566,#b0bfbe);--wash:light-dark(#e9eeea,#233039);--line:light-dark(#dce2dc,#35434b);--face:light-dark(white,#192127);--iexl3:light-dark(#00796a,#5fe5c4);--tf:light-dark(#7047ae,#baa2ff)}
+body{margin:0 auto;padding:clamp(14px,3vw,34px);max-width:980px;background:var(--paper);color:var(--ink);font:14px/1.48 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
+header,.key,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin:6px 0 24px}
+svg{width:37px;height:37px;color:var(--iexl3)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,3.8vw,33px);letter-spacing:-.043em;font-weight:650;line-height:1.2}
+h2{font-size:18px;font-weight:600;letter-spacing:-.03em}
+h2.group{font-size:23px;margin-top:30px}
+p,small,summary,.axis,thead{color:var(--dim);font-size:13px}
+p{margin-top:5px;max-width:90ch}
+small{font-size:12px}
+section,details{margin-top:16px;border:1px solid var(--line);border-radius:16px;padding:clamp(13px,2.4vw,23px);background:var(--face);break-inside:avoid}
+.iexl3{--paint:var(--iexl3)}.tf{--paint:var(--tf)}
+.key{margin:12px 0 16px;gap:16px;font-size:13px}
+.key span:before,tbody th:before{content:"";display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:6px;background:var(--paint)}
+.plot{display:grid;grid-template-columns:145px 1.6fr 54px 1fr 72px;gap:10px;align-items:center;min-height:39px}
+.plot b{font-weight:550;text-align:right}
+.plot>span:first-child,tbody th{text-wrap:balance;hyphens:none}
+.plot.axis{border-bottom:1px solid var(--line);height:auto;min-height:30px;padding-bottom:5px}
+.axis span:not(:first-child){grid-column:span 2}
+.track{position:relative;background:var(--wash);border-radius:4px}
+em{display:block;height:11px;background:var(--paint);border-radius:4px}
+i{position:absolute;top:2px;transform:translateX(-50%);width:7px;height:7px;border-radius:100%;border:1px solid var(--face);background:var(--ink)}
+.scroll{overflow:auto;margin-top:12px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;white-space:nowrap;line-height:1.45}
+th,td{text-align:right;font-weight:400;padding:9px 10px;border-bottom:1px solid var(--line)}
+thead th{font-weight:500;font-size:12px}
+th:first-child{text-align:left;position:sticky;left:0;padding-left:1px;background:var(--face)}
+td:last-child,th:last-child{padding-right:1px}
+tbody th,td:nth-child(2){font-weight:550}
+tr:last-child td,tbody tr:last-child th{border-bottom:none}
+summary{cursor:pointer;color:var(--ink);font-weight:550}
+dd{font:12px ui-monospace,Menlo,monospace;overflow-wrap:anywhere;margin:3px 0 10px}
+dt{color:var(--dim);font-size:12px}
+footer{padding:18px 0 4px;color:var(--dim);font-size:12px}
+@media(max-width:650px){.plot{grid-template-columns:110px 1fr 42px 1fr 56px;font-size:12px;gap:6px}th,td{font-size:12px;padding:8px 7px}.key{gap:10px}.brand{gap:8px}svg{width:31px}}
+@media(max-width:425px){.plot{grid-template-columns:76px 1fr 34px 1fr 48px;line-height:1.15;gap:4px;font-size:11px}i{width:5px;height:5px;top:3px}small,.key,p{font-size:12px}tbody th{max-width:115px;white-space:normal}}
+@media print{:root{color-scheme:light}body{padding:0;print-color-adjust:exact}th,td{font-size:10px;padding:7px 4px}thead th{font-size:10px}section{margin-top:10px;padding:14px}.scroll{overflow:visible}}
+</style></head>
+<body>
+<header>
+<div class="brand"><svg aria-hidden="true" viewBox="0 0 40 40"><path fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" d="M5 26C17 26 12 7 28 7H35M5 33C24 33 16 15 32 15H35M18 33C28 33 23 23 35 23"/></svg>
+<div><small>iEXL3 Lab · Qwen4-35B-A3B</small><h1>iPhone Duo comparison</h1></div></div>
+<div>$rounds rounds · $cache MiB expert cache$rest<br><small>$os · $count checked records</small></div>
+</header>
+<section>
+<h2>Speed and fidelity</h2>
+<p>Both engines processed the same 400 tokens with prediction off. The first token primes each model. We measured the remaining 399 steps. A separate pass compared the full next-token distribution with BF16.</p>
+<div class="key"><span class="iexl3">iEXL3</span><span class="tf">TensorFold</span><small>Dots show individual rounds</small></div>
+<div class="plot axis"><span>Profile</span><span>Tokens/s ↑</span><span>Mean KL ↓</span></div>
+$plots
+<p>Bars show median speed and mean KL. Lower KL in nats means closer probabilities to BF16. Speed excludes opening, warm-up and scoring.</p>
+</section>
+<section>
+<h2>Head to head</h2>
+<p>“Both” means iEXL3 had higher median speed and lower mean KL in this run. Speed divides iEXL3’s median by TensorFold’s. A negative KL difference favors iEXL3. Wins count rounds where iEXL3 was faster.</p>
+$pairs
+<p>Drop one round shows the range of speed ratios when each round is left out in turn. If that range crosses 1×, an individual round can change the ranking.</p>
+</section>
+<details><summary>All decode rates · tokens per second</summary>$rounds_table</details>
+<details><summary>Divergence across positions and actual cache size</summary>
+$quality
+<p>Top 1 measures how often the most likely token matched BF16. Cache sizes count expert slots only. Other allocations can differ between models.</p>
+</details>
+$conversations
+<details><summary>Session and SHA-256 checksums</summary><dl>$hashes</dl></details>
+<footer>iEXL3 Lab checked the export for a consistent setup, matching predictions and nominal thermal readings at the start and end of each trial. Low Power Mode was off. The records come from the supplied file. These checks cannot authenticate the phone or its measurements.</footer>
+</body></html>

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "path": "exl2.65/mtp2.safetensors",
+      "size": 260098981,
+      "sha256": "8c2648887133c8de9c1ce34bcf46df6aabd86fff0183b0b2a83dceb44548791c"
+    },
+    {
+      "path": "exl2.65/config.json",
+      "size": 4835,
+      "sha256": "0a7342eebe9f61231ae8cc0103ecafba996a813a3702d17d23ec29557122602c"
+    },
+    {
+      "path": "exl2.65/tiktoken.model",
+      "size": 4827458,
+      "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+    },
+    {
+      "path": "exl2.65/model-00001-of-00002.safetensors",
+      "size": 8554777464,
+      "sha256": "d44650b10dda312e25d3eb0c0be31d887a0bd49ebd66637f6791b3eddc1db28d"
+    },
+    {
+      "path": "exl2.65/model-00002-of-00002.safetensors",
+      "size": 4731449892,
+      "sha256": "d6ee3e2ea2f84b851905dbfc5d8190e89216b27d766b830f9ed37716cc23bc06"
+    },
+    {
+      "path": "ngram_embedding.safetensors",
+      "size": 20800491544,
+      "sha256": "6250caaf5ddfde094eabcffbf0ae712029b85b2d9a01a951d0ba9c5e9427ee13"
+    }
+  ]
+}

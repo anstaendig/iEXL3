@@ -1,0 +1,62 @@
+{
+  "code": {
+    "tokens": 52,
+    "token_sha256": "89a4017bde01efa08a74a2464e979daafeb27ab0a3369fe05b734b63a539f7a2",
+    "text_sha256": "7602adc4cf370c612da2babf375a9bb9b407385045472efd4f9e072891814122"
+  },
+  "writing": {
+    "tokens": 51,
+    "token_sha256": "8cfaa2c38f19a5d94ff2ca13f47f766f73d461b4ac000e482dc87fd586dd6f42",
+    "text_sha256": "1887562c146c1acb27dc4093e27fac6cd6409e82fc61aab2c936f10a1ae35bb4"
+  },
+  "list": {
+    "tokens": 64,
+    "token_sha256": "929def2f83732d501afd85aee17c5d4bdb4296fb2d00e98fd413f6f06ccd57ab",
+    "text_sha256": "157e6f7ab047914885c9f7f7c4ae084f1780cb5fdc909dc20e2d4164f8907011"
+  },
+  "proof": {
+    "tokens": 53,
+    "token_sha256": "0806183053a603fd95882f3ace2decc6c4f0e0a6c2e58dd51a0ce9227ee2e60c",
+    "text_sha256": "6e515427d0bcbd3ecbf647912b8e0051eab17d2190eb1b3dc8794effea2b833b"
+  },
+  "finnish": {
+    "tokens": 61,
+    "token_sha256": "4ca73368a0f09f600ca9ff50f6b47c90980e8e4dd1fddc1176b10f1560767303",
+    "text_sha256": "1ea1be9339c41b131bb88d872c35579f4d6d5070fc906dad92b872069431a082"
+  },
+  "chinese": {
+    "tokens": 52,
+    "token_sha256": "73f01fbdde784d9ecc940328b0e9fb5174fc6b8bedaebec9285675f35779e41b",
+    "text_sha256": "386f65d91909e5586780e2b4b94c5b6f11b2b1f3b83c91fef2da115386ddb867"
+  },
+  "arabic": {
+    "tokens": 60,
+    "token_sha256": "0669795df1c1dab52d1d4bbbda6b69a77904b061246bce433af6a0de3691a92e",
+    "text_sha256": "433b75d016c7dd7d96c55c3a4d9f2584641c26e60cd4aa04f8721c3f61b8f446"
+  },
+  "japanese": {
+    "tokens": 56,
+    "token_sha256": "8d39874bc09cb6348d17871c506623099dd32fba74df5c3ecd57ce34b7c1d826",
+    "text_sha256": "31e3bbe42c00d052ac37c4ffcba242d7b4903dc94155564fad8933139067bd0a"
+  },
+  "russian": {
+    "tokens": 53,
+    "token_sha256": "ca57dd86b7166f3dcc7a8c43b92307f5e855b006d0868ab445c77bdfa126ca23",
+    "text_sha256": "56206dced34b54caa642e76bb020714d31545dc1b802654d069e830815ce6493"
+  },
+  "spanish": {
+    "tokens": 53,
+    "token_sha256": "580521f3e0161e1686d07e1170029c09a30e3b095bfc5a2904dd01bd586a33cb",
+    "text_sha256": "3e52489e98bd7f1c1d8e641fcc8ccf8d34aed0026832567019490ce60951e343"
+  },
+  "corpus-1": {
+    "tokens": 627,
+    "token_sha256": "399ffe0696d2665f530a26742dda3cddc1edfb3784b52b20eea800f22929b438",
+    "text_sha256": "3ac9cf4574f54d11d7762164b0ba7ee48c68abe7ac1438e301a154d8b976f257"
+  },
+  "corpus-6": {
+    "tokens": 3652,
+    "token_sha256": "74e170ae961a545326e0e9ab14b1c72816a0df1f9bcb0d5eb646dbba1c1912e4",
+    "text_sha256": "5697538abd86027734451773a8ecbe3f18326fc6e9188fc4f8744553a6769aea"
+  }
+}

@@ -1,0 +1,197 @@
+[
+  {
+    "id": "2.17",
+    "repository": "turboderp/Qwen4-35B-A3B-exl3",
+    "revision": "0fcc8bf5c263e5f2aceaee4057814d970ea4914f",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 4835,
+        "sha256": "527ccc8736b9fc064f4939e4a749f9e10f95e71faacab2df1ba5e5792e2ddf8d"
+      },
+      {
+        "name": "tiktoken.model",
+        "size": 4827458,
+        "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+      },
+      {
+        "name": "model-00001-of-00002.safetensors",
+        "size": 8445623189,
+        "sha256": "c93bb0698a4781a90577445e18e0e3a5e44b887d5dd30dd8fd8bcf8e4e15aec4"
+      },
+      {
+        "name": "model-00002-of-00002.safetensors",
+        "size": 2763761715,
+        "sha256": "674f051865920fa1ebf2beba7971807a18592d4085e4aa8bafb2c0ccb056a4fa"
+      },
+      {
+        "name": "ngram_embedding.safetensors",
+        "size": 20800491544,
+        "sha256": "6250caaf5ddfde094eabcffbf0ae712029b85b2d9a01a951d0ba9c5e9427ee13"
+      }
+    ],
+    "predictor": {
+      "name": "mtp2.safetensors",
+      "size": 260098981,
+      "sha256": "8c2648887133c8de9c1ce34bcf46df6aabd86fff0183b0b2a83dceb44548791c"
+    }
+  },
+  {
+    "id": "2.65",
+    "repository": "turboderp/Qwen4-35B-A3B-exl3",
+    "revision": "3ab35cc37ccfbb31ae78d7625b51bef6013c620f",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 4835,
+        "sha256": "0a7342eebe9f61231ae8cc0103ecafba996a813a3702d17d23ec29557122602c"
+      },
+      {
+        "name": "tiktoken.model",
+        "size": 4827458,
+        "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+      },
+      {
+        "name": "model-00001-of-00002.safetensors",
+        "size": 8554777464,
+        "sha256": "d44650b10dda312e25d3eb0c0be31d887a0bd49ebd66637f6791b3eddc1db28d"
+      },
+      {
+        "name": "model-00002-of-00002.safetensors",
+        "size": 4731449892,
+        "sha256": "d6ee3e2ea2f84b851905dbfc5d8190e89216b27d766b830f9ed37716cc23bc06"
+      },
+      {
+        "name": "ngram_embedding.safetensors",
+        "size": 20800491544,
+        "sha256": "6250caaf5ddfde094eabcffbf0ae712029b85b2d9a01a951d0ba9c5e9427ee13"
+      }
+    ],
+    "predictor": {
+      "name": "mtp2.safetensors",
+      "size": 260098981,
+      "sha256": "8c2648887133c8de9c1ce34bcf46df6aabd86fff0183b0b2a83dceb44548791c"
+    }
+  },
+  {
+    "id": "3.17",
+    "repository": "turboderp/Qwen4-35B-A3B-exl3",
+    "revision": "ee2ff78cfe159758c40a603f5edb2d072c4288f8",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 4835,
+        "sha256": "5e92eec3594ddc32c35edfa2441e839f30cf28f051e58b98af483384eb8bbb3b"
+      },
+      {
+        "name": "tiktoken.model",
+        "size": 4827458,
+        "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+      },
+      {
+        "name": "model-00001-of-00002.safetensors",
+        "size": 8254369598,
+        "sha256": "b40b689e0693711dc06f0a50151bac164fe028ef5c4fab76197c150f414bc927"
+      },
+      {
+        "name": "model-00002-of-00002.safetensors",
+        "size": 7222403858,
+        "sha256": "28df9dbced93875e8ebf1349b433a12966e776a9e5b4c3c14d7f3ea77252cbae"
+      },
+      {
+        "name": "ngram_embedding.safetensors",
+        "size": 20800491544,
+        "sha256": "6250caaf5ddfde094eabcffbf0ae712029b85b2d9a01a951d0ba9c5e9427ee13"
+      }
+    ],
+    "predictor": {
+      "name": "mtp3.safetensors",
+      "size": 365776437,
+      "sha256": "a73dc0af2a622bb9a6da63cd3657953c4e2fbcb54887d0a11b3634778a20b442"
+    }
+  },
+  {
+    "id": "4.17",
+    "repository": "turboderp/Qwen4-35B-A3B-exl3",
+    "revision": "daa9b5fc34816312ed38e4e3602c59fc47a597d7",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 4835,
+        "sha256": "0c80f3a3b18335ce6b6465adead537182e069c4e6cd15d9e962cce8097cfb120"
+      },
+      {
+        "name": "tiktoken.model",
+        "size": 4827458,
+        "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+      },
+      {
+        "name": "model-00001-of-00003.safetensors",
+        "size": 8261653898,
+        "sha256": "7ee95d48880150d65866b9028e53442ec363f2d95db40480528dbb93d0514cdc"
+      },
+      {
+        "name": "model-00002-of-00003.safetensors",
+        "size": 8296307522,
+        "sha256": "f26cc606c77fd3e968fd643460c835b17da3ed4470b2348fc9bc72a38bcf6d80"
+      },
+      {
+        "name": "model-00003-of-00003.safetensors",
+        "size": 3186181240,
+        "sha256": "32a00b033f6458b390c53fc3f17ad4549ac8ada38aff19a018b00d90f2bd739c"
+      },
+      {
+        "name": "ngram_embedding.safetensors",
+        "size": 20800491544,
+        "sha256": "6250caaf5ddfde094eabcffbf0ae712029b85b2d9a01a951d0ba9c5e9427ee13"
+      }
+    ],
+    "predictor": {
+      "name": "mtp4.safetensors",
+      "size": 471453567,
+      "sha256": "e6d4488c030b54123b6a3d3af89518f2680cd94567c5cf73050aca34e1d03aea"
+    }
+  },
+  {
+    "id": "5.13",
+    "repository": "turboderp/Qwen4-35B-A3B-exl3",
+    "revision": "34fe0e015c89c25f80704ef724f48934e90dca70",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 4835,
+        "sha256": "169168964dd5a221aea7983e6920d54bbb4a541a30f0b4d0410a23b509a6eb3b"
+      },
+      {
+        "name": "tiktoken.model",
+        "size": 4827458,
+        "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+      },
+      {
+        "name": "model-00001-of-00003.safetensors",
+        "size": 8289988848,
+        "sha256": "25cc95df54774acd2264462a94abf21eec00bac5f492a586bb1600a289a41d47"
+      },
+      {
+        "name": "model-00002-of-00003.safetensors",
+        "size": 8420003447,
+        "sha256": "eb1206455d82a539ba2fadb8acaff661127c9864d957cf24f9a006fe9f234b2a"
+      },
+      {
+        "name": "model-00003-of-00003.safetensors",
+        "size": 7124258569,
+        "sha256": "da21add9f4fb5b6542ee3fd172b21d1fc04c140d390e102e450eda5a82ed00b5"
+      },
+      {
+        "name": "ngram_embedding.safetensors",
+        "size": 20800491544,
+        "sha256": "6250caaf5ddfde094eabcffbf0ae712029b85b2d9a01a951d0ba9c5e9427ee13"
+      }
+    ],
+    "predictor": {
+      "name": "mtp5.safetensors",
+      "size": 573165593,
+      "sha256": "6ddc52bac9ca6cd94e1350d78a502819b29a7f41d55acde406225191a4e3194c"
+    }
+  }
+]

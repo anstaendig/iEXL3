@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+exec python3 Tools/check-comments.py --staged

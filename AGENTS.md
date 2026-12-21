@@ -1,0 +1,70 @@
+# AGENTS.md
+
+Actionable engineering rules and repository contracts for coding agents working in `iEXL3`.
+
+## Repository Layout & Layer Boundaries
+
+Dependencies flow strictly bottom-up; never invert layer imports:
+
+1. **`Shaders/` & `Accelerators/` (Metal 3.1 / Metal 4):**
+   - `Shaders/*.metal` + headers (`Common.h`, `Trellis.h`, `Packing.h`, `KVCache.h`): base Metal 3.1 kernels (macOS 14+ / iOS 18+). Shape-dependent shaders compile twice: dynamic function constants and static Qwen4-35B (`-DIEXL3_STATIC_35B`, `q35_*` symbols).
+   - `Accelerators/Prompt.metal`: optional Metal 4 cooperative TensorOps prefill (`IEXL3Tensor.metallib` on SDK 26+).
+2. **`Sources/iEXL3Core/` (C++20 / Objective-C++):**
+   - Public C ABI in [`Sources/iEXL3Core/include/iEXL3.h`](Sources/iEXL3Core/include/iEXL3.h). All `.mm` translation units stay directly in `Sources/iEXL3Core/*.mm` so `Tools/core-test.sh` and SwiftPM compile the exact same file glob.
+   - Owns `ModelConfig`, `Planning`, safetensors/NG4 `Checkpoint`, clean-mmap `Resident` & `Draft`, 17-bank `Pager` + forecasting, streaming Metal ViT `VisionEncoder` (`Shaders/Vision.metal`, 0 retained RAM), 3D mRoPE `Vision`, `Constraint` masking, and `SelfTest`.
+3. **`Sources/iEXL3Kit/` (Swift 6 SDK, depends only on `iEXL3Core` + Apple system frameworks):**
+   - Feature folders: `Engine/`, `Tools/`, `Structured/`, `Models/`, `Conversation/`, `Benchmark/`, plus `Resources/{Models,Imports,Benchmark}.json`.
+4. **`Sources/iEXL3CLI/` (Swift 6 executable `iexl3`, depends on `iEXL3Kit`):**
+   - CLI (`--self-test`, `--plan`, `--image`, one-shot/multi-turn chat) and `Network.framework` OpenAI server (`--serve`).
+5. **`Benchmarks/`, `Tools/` & `Tests/`:**
+   - `Benchmarks/`: physical iPhone A20 Pro comparison app (`Phone/`, `Lab.yml`, `iEXL3Lab.xcodeproj`, `duo_run.py`, `duo_report.py`, `verify_duo.py`, `verify_turns.py`, `verify_phone.py`), host parity gate (`parity.py`), and verified A20 Pro result archives (`results/`). Keep historical one-off codec probes out of the repo.
+   - `Tools/`: `verify.sh`, `verify-pr.sh`, `check-comments.py`, `metal.sh`, `core-test.sh`, `build-lab.sh`, `build-lab-libs.sh`, `prepare-lab.py`, `checkpoints.py`, `catalog.py`, `pack-ng4.cpp` (standalone fallback for `RillApp` installer; Mac CLI uses `iexl3 --pack-ng4`), `prepare-phone.py`, `install_phone.py`, `verify-bundle.sh`.
+   - `Tests/`: `CoreTests/main.mm`, `iEXL3KitTests/` (smoke suite + `Fixtures/tokenizer-vectors.json`), `iEXL3CLITests/ServerTests.swift`.
+
+## Sibling `RillApp` Compatibility Contract
+
+`RillApp` (`../RillApp`) builds directly against a sibling `iEXL3` checkout. Keep these contracts unbroken:
+
+- **Shader & shared header paths:** Keep `Shaders/`, `Accelerators/`, and `Sources/iEXL3Core/{BankCount.h,ColumnBatch.h,KVLayout.h}` at their exact paths (`RillApp` compiles `../iEXL3/Shaders` directly).
+- **`iEXL3Kit` public APIs:** Preserve public types and signatures used by `RillApp`: `Session`, `Settings`, `Sampling`, `Reply`, `ReplyProgress`, `Telemetry`, `MemoryEstimate`, `Turn`, `Reasoning`, `ToolDefinition`, `ToolCall`, `ToolResult`, `ToolRound`, `JSONValue`, `ResponseFormat`, `JSONSchema`, `Conversation`, `ChatHistory`, `TextAttachment`, `AnswerBlock`, `AnswerStream`, `CodeStyle`, `SessionPreparation`, `DeviceBenchmark`, `Measurement`, `Quality`, `Model`, `ModelLibrary`, `ModelFile`, `SmallTable`, `VisionInput`, `IEXL3Failure`.
+- **Fixtures & device scripts:** Keep `Tests/iEXL3KitTests/Fixtures/tokenizer-vectors.json` and `Tools/{install_phone.py,pack-ng4.cpp,verify-bundle.sh}` functional.
+
+## Hard Invariants
+
+1. **Zero code comments policy (strictly enforced):**
+   - **NEVER** write code comments (`//`, `///`, `/* */`, `#`, or Python docstrings `"""..."""`) anywhere in source, shader, benchmark, test, tool, hook, or CI workflow files (`.swift`, `.h`, `.hpp`, `.mm`, `.cpp`, `.c`, `.metal`, `.zig`, `.py`, `.sh`, `.command`, `.yml`, `.yaml`, `.githooks/*`).
+   - **ONLY two exceptions exist:** line 1 `// swift-tools-version:` in [`Package.swift`](Package.swift) and line 1 `#!...` shebangs in executable scripts.
+   - Express intent through clear type/function/variable names and small functions. Enforced lexically by `python3 Tools/check-comments.py`, `.githooks/pre-commit`, and CI.
+2. **Lean architecture, minimal tests & zero external dependencies:**
+   - Do not add third-party packages, speculative abstractions, wrapper layers, or dead configuration knobs. Keep diffs small and cohesive.
+   - Keep tests fast and high-signal: extend the lean smoke suites (`Tests/CoreTests/main.mm`, `Tests/iEXL3KitTests/SmokeTests.swift`, `Tests/iEXL3CLITests/ServerTests.swift`) rather than adding sprawling test files.
+   - Never commit machine-local user home paths, credentials, signing IDs, or model weights.
+3. **Exact numerical parity:**
+   - Caching, bank shrinking, 4 KiB page alignment, route forecasting, static/dynamic Metal specialization, constrained sampling, and 4-row MTP rollback must produce bit-identical output tokens, target logits, and RNG state compared against 1-row serial execution.
+   - Never skip router-selected experts or silently degrade precision. Report only physical A20 Pro / iPhone hardware metrics for device performance; never extrapolate host or Simulator runs to phones.
+
+## Build & Verification
+
+Enable the pre-commit comment gate once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Run the unified verification gate before finishing any change:
+
+```sh
+Tools/verify.sh
+```
+
+Individual fast checks during iteration:
+
+```sh
+python3 Tools/check-comments.py
+Tools/metal.sh macosx
+Tools/core-test.sh
+swift test -c release
+.build/release/iexl3 --self-test
+```
+
+See [`docs/engine.md`](docs/engine.md) for deep runtime internals, [`docs/benchmarks.md`](docs/benchmarks.md) for verified Duo/Mac results and benchmark reproduction commands, and [`docs/reference.md`](docs/reference.md) for model profiles, CLI environment variables, OpenAI server wire rules, and Swift/C API details.
