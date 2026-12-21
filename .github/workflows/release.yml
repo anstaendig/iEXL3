@@ -12,7 +12,9 @@ jobs:
   release:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Ensure Metal toolchain
         run: |
           if ! xcrun -sdk macosx metal --version >/dev/null 2>&1 ||
@@ -66,17 +68,15 @@ jobs:
           (cd dist && shasum -a 256 \
             "iEXL3-${tag}-macos-arm64.tar.gz" \
             "iEXL3-${tag}-ios-shaders.tar.gz" > SHA256SUMS.txt)
-      - name: Extract release notes
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -c '
-          import os, re, pathlib
-          ref = os.environ["GITHUB_REF_NAME"]
-          tag = ref.lstrip("v")
-          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
-          m = re.search(rf"^## \[{re.escape(tag)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
-          notes = m.group(1).strip() if m else f"Release {ref}"
-          pathlib.Path("dist/RELEASE_NOTES.md").write_text(notes + "\n", encoding="utf-8")
-          '
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="${GITHUB_REF_NAME}" --jq .body > dist/github-notes.md || true
+          python3 Tools/release_notes.py "${GITHUB_REF_NAME}" \
+            --github-notes dist/github-notes.md \
+            --output dist/RELEASE_NOTES.md
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

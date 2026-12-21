@@ -21,7 +21,7 @@ git config core.hooksPath .githooks
 
 Every pull request must pass two required checks before merge:
 
-1. **`verify` (GitHub Actions `macos-15`):** Runs automatically on every PR — zero-comment check, Metal shader compilation, C++ `-Werror` + CPU `CoreTests`, Swift release build and tests, and offline benchmark archive verification.
+1. **`verify` (GitHub Actions `macos-26`):** Runs automatically on every PR — zero-comment check, macOS and iOS Metal shader compilation, C++ `-Werror` + CPU `CoreTests`, Swift release build and tests, and offline benchmark archive verification.
 2. **`gpu-verify` (Apple Silicon Metal verification):** Run the full suite locally on Apple Silicon before opening your PR:
 
 ```sh
@@ -35,6 +35,17 @@ python3 Benchmarks/parity.py --model .research/models/exl2.65 --bits 8 --cache 2
 ```
 
 After code review, a maintainer verifies the PR commit on Apple Silicon and posts the `gpu-verify` status with `Tools/verify-pr.sh`. When the PR touches parity-critical files, the script refuses to post unless `IEXL3_PARITY_MODEL` names a checkpoint folder, and then runs `Tools/verify.sh` with `IEXL3_TEST_MODEL` set to that folder, so the tokenizer vectors run instead of being skipped, followed by the parity gate. `IEXL3_PARITY_BITS` and `IEXL3_PARITY_CACHE` override its defaults of `8` and `2560`.
+
+## Cutting a Release
+
+Tagging and pushing a semantic version tag (for example `v0.0.3`, after updating the CLI version to match) automatically builds, verifies, generates the changelog, and publishes the GitHub Release:
+
+```sh
+git tag -a v0.0.3 -m "iEXL3 v0.0.3"
+git push origin v0.0.3
+```
+
+`.github/workflows/release.yml` runs `Tools/verify.sh --ci`, builds macOS and iOS (`iphoneos` / `iphonesimulator`) Metal 3.1 and Metal 4 shaders, packages `iEXL3-<tag>-macos-arm64.tar.gz`, `iEXL3-<tag>-ios-shaders.tar.gz`, and `SHA256SUMS.txt`, and automatically compiles release notes from merged PRs (categorized via `.github/release.yml`), direct commits since the previous tag, any optional curated `CHANGELOG.md` highlights, and a Full Changelog comparison link.
 
 ## License
 
