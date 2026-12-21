@@ -2853,3 +2853,43 @@ These runs use six-bit dense weights, paired prompt panels unless noted, and 8,1
 Replaying the recorded dependencies at the original speed reproduced every window. With reads 1.5 times as fast, predicted replies gained 10.3% on code, 6.9% on writing, 5.0% after 627 tokens and 6.6% after 3,652 tokens. With instant reads the limits are 22.7%, 13.5%, 9.7% and 15.2%.
 
 The reply windows after long prompts include a slow first pass. Metal needs hundreds of milliseconds to bring back weights that the prompt did not use. That explains why the GPU looks less busy in those replies.
+
+### Profiling the A20 Pro and its flash
+
+Raw records: [duo-a20-dec21-chip.json](../Benchmarks/results/duo-a20-dec21-chip.json).
+
+A separate probe in the lab app ran twice from a nominal thermal state, in shuffled order. Ranges show the two runs.
+
+**GPU speed after a gap.** Each row repeats the same compute kernel, which takes 162–170 µs back to back.
+
+| Gap | CPU sleeps, µs | CPU stays busy, µs | Tiny GPU command, µs |
+| ---: | ---: | ---: | ---: |
+| 0.15 ms | 262 | 162–187 | 162 |
+| 0.4 ms | 525–527 | 170–187 | 162 |
+| 1 ms | 524–525 | 170–187 | 206 |
+| 2 ms | 522 | 206–218 | 162–187 |
+| 4 ms | 522–523 | 392 | not run |
+
+This pattern fits a GPU that lowers its clock when the phone goes idle. Expert reads create such gaps in every reply, but the reading threads keep the CPU partly awake. In recorded replies a routing command with one missing expert took 418 µs straight after other GPU work, 459–462 µs after gaps of 0.1–1.6 ms, and 1,000 µs after longer ones.
+
+**Flash.** One expert is about 1 MB.
+
+| Readers | Speed, GB/s | Median read, ms |
+| ---: | ---: | ---: |
+| 1 | 2.3 | 0.43 |
+| 2 | 2.9 | 0.69 |
+| 4 | 2.9 | 1.37 |
+| 8 | 2.9 | 2.75 |
+| 32 | 2.9 | 10.95 |
+
+**A demand read next to other reads.**
+
+| Other readers | Their priority | Demand read, ms | Other reads, GB/s |
+| ---: | --- | ---: | ---: |
+| 0 | | 0.63–0.64 | |
+| 4 | Same | 1.65 | 2.5 |
+| 4 | Lower | 0.96 | 2.3 |
+| 8 | Same | 3.02 | 2.7 |
+| 8 | Lower | 0.97 | 2.2–2.3 |
+
+Lower disk priority helps most, and it costs the other readers little speed. The usual scheduling classes changed less.
