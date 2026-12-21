@@ -68,20 +68,26 @@ GPU::GPU(const char *path,ModelConfig shape) : config(shape) {
     a20Pro=[device supportsFamily:MTLGPUFamilyApple10] && [device.name isEqualToString:@"Apple A20 Pro GPU"];
 #endif
     NSError *error = nil;
+    NSURL *resolved = nil;
     if (path && *path) {
-        NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
-        library = [device newLibraryWithURL:url error:&error];
-    } else library = [device newDefaultLibrary];
+        resolved = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+        library = [device newLibraryWithURL:resolved error:&error];
+    } else {
+        resolved = [NSBundle.mainBundle URLForResource:@"iEXL3" withExtension:@"metallib"];
+        library = resolved ? [device newLibraryWithURL:resolved error:&error] : [device newDefaultLibrary];
+    }
     checkMetal(library != nil,error,"Could not open IEXL3 shaders");
     if(!config.legacy()) {
         auto router=[library newFunctionWithName:@"select_cached"];
         require(router.functionConstantsDictionary.count>=4,"Rebuild IEXL3 shaders for configurable models");
     }
     if(@available(macOS 26.0, iOS 26.0, *)) {
-        NSURL *url = path && *path ?
-            [[[NSURL fileURLWithPath:[NSString stringWithUTF8String:path]] URLByDeletingLastPathComponent]
+        NSURL *url = resolved ?
+            [[resolved URLByDeletingLastPathComponent]
                 URLByAppendingPathComponent:@"IEXL3Tensor.metallib"] :
             [NSBundle.mainBundle URLForResource:@"IEXL3Tensor" withExtension:@"metallib"];
+        if((!url || ![NSFileManager.defaultManager fileExistsAtPath:url.path]) && (!path || !*path))
+            url = [NSBundle.mainBundle URLForResource:@"IEXL3Tensor" withExtension:@"metallib"];
         if(url && [NSFileManager.defaultManager fileExistsAtPath:url.path])
             tensors=[device newLibraryWithURL:url error:nullptr];
     }

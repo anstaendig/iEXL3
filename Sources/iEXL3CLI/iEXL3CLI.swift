@@ -4,7 +4,7 @@ import iEXL3Server
 
 @main
 struct iEXL3CLI {
-    static let version = "0.0.1"
+    static let version = "0.0.2"
     static let usage = "Usage: iexl3 [--image PATH ...] MODEL_DIRECTORY PROMPT [ANOTHER_TURN ...]  or  iexl3 --self-test  or  iexl3 --plan AVAILABLE_MIB  or  iexl3 --serve MODEL_DIRECTORY [--host IP] [--port PORT]  or  iexl3 --bench-driver ...  or  iexl3 --bench-generate ...  or  iexl3 --pack-ng4 INPUT OUTPUT  or  iexl3 --version"
 
     static func plan(_ args: [String], _ env: [String: String]) throws {

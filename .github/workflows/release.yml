@@ -10,15 +10,25 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Ensure Metal toolchain
-        run: xcrun -sdk macosx metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+        run: |
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1 ||
+             ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1 ||
+             ! xcrun -sdk iphonesimulator metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
       - name: Verify
         run: Tools/verify.sh --ci
-      - name: Package macOS arm64 release
+      - name: Build iOS shaders
         run: |
+          Tools/metal.sh iphoneos
+          Tools/metal.sh iphonesimulator
+      - name: Package release artifacts
+        run: |
+          export COPYFILE_DISABLE=1
           tag="${GITHUB_REF_NAME}"
           expected="iEXL3 ${tag#v}"
           actual="$(.build/release/iexl3 --version)"
@@ -26,16 +36,36 @@ jobs:
             printf 'Version mismatch: tag=%s cli="%s"\n' "$tag" "$actual" >&2
             exit 1
           fi
-          stage="dist/iEXL3-${tag}-macos-arm64"
-          mkdir -p "$stage"
-          cp .build/release/iexl3 "$stage/iexl3"
-          cp .build/shaders/macosx/iEXL3.metallib "$stage/iEXL3.metallib"
-          if [[ -f .build/shaders/macosx/IEXL3Tensor.metallib ]]; then
-            cp .build/shaders/macosx/IEXL3Tensor.metallib "$stage/IEXL3Tensor.metallib"
-          fi
-          cp LICENSE NOTICE README.md CHANGELOG.md "$stage/"
+          for sdk in macosx iphoneos iphonesimulator; do
+            for lib in iEXL3.metallib IEXL3Tensor.metallib; do
+              path=".build/shaders/${sdk}/${lib}"
+              test -s "$path"
+              test "$(head -c 4 "$path")" = "MTLB"
+            done
+          done
+          macos_stage="dist/iEXL3-${tag}-macos-arm64"
+          mkdir -p "$macos_stage"
+          cp .build/release/iexl3 "$macos_stage/iexl3"
+          cp .build/shaders/macosx/iEXL3.metallib "$macos_stage/iEXL3.metallib"
+          cp .build/shaders/macosx/IEXL3Tensor.metallib "$macos_stage/IEXL3Tensor.metallib"
+          cp LICENSE NOTICE README.md CHANGELOG.md "$macos_stage/"
           tar -C dist -czf "dist/iEXL3-${tag}-macos-arm64.tar.gz" "iEXL3-${tag}-macos-arm64"
-          (cd dist && shasum -a 256 "iEXL3-${tag}-macos-arm64.tar.gz" > SHA256SUMS.txt)
+          ios_stage="dist/iEXL3-${tag}-ios-shaders"
+          mkdir -p "$ios_stage/iphoneos" "$ios_stage/iphonesimulator"
+          cp .build/shaders/iphoneos/iEXL3.metallib "$ios_stage/iphoneos/iEXL3.metallib"
+          cp .build/shaders/iphoneos/IEXL3Tensor.metallib "$ios_stage/iphoneos/IEXL3Tensor.metallib"
+          cp .build/shaders/iphonesimulator/iEXL3.metallib "$ios_stage/iphonesimulator/iEXL3.metallib"
+          cp .build/shaders/iphonesimulator/IEXL3Tensor.metallib "$ios_stage/iphonesimulator/IEXL3Tensor.metallib"
+          (cd "$ios_stage" && shasum -a 256 \
+            iphoneos/iEXL3.metallib \
+            iphoneos/IEXL3Tensor.metallib \
+            iphonesimulator/iEXL3.metallib \
+            iphonesimulator/IEXL3Tensor.metallib > SHA256SUMS.txt)
+          cp LICENSE NOTICE README.md CHANGELOG.md "$ios_stage/"
+          tar -C dist -czf "dist/iEXL3-${tag}-ios-shaders.tar.gz" "iEXL3-${tag}-ios-shaders"
+          (cd dist && shasum -a 256 \
+            "iEXL3-${tag}-macos-arm64.tar.gz" \
+            "iEXL3-${tag}-ios-shaders.tar.gz" > SHA256SUMS.txt)
       - name: Extract release notes
         run: |
           python3 -c '
@@ -54,6 +84,7 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           gh release create "$tag" \
             "dist/iEXL3-${tag}-macos-arm64.tar.gz" \
+            "dist/iEXL3-${tag}-ios-shaders.tar.gz" \
             "dist/SHA256SUMS.txt" \
             --title "iEXL3 ${tag}" \
             --notes-file dist/RELEASE_NOTES.md

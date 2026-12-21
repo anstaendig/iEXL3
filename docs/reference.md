@@ -52,6 +52,29 @@ Binds a numeric IPv4/IPv6 address via `Network.framework` with no authentication
 
 C ABI declarations live in [`Sources/iEXL3Core/include/iEXL3.h`](../Sources/iEXL3Core/include/iEXL3.h); Swift APIs live in [`Sources/iEXL3Kit/`](../Sources/iEXL3Kit).
 
+### iOS App Integration, Shaders, Catalogs & Privacy Manifest
+
+Downstream iOS apps can consume `iEXL3Kit` directly as a versioned SwiftPM dependency (`.package(url: "https://github.com/anstaendig/iEXL3.git", from: "0.0.2")`) paired with the prebuilt iOS shader archive published on each GitHub Release (`iEXL3-v<version>-ios-shaders.tar.gz`) — no sibling `iEXL3` source checkout or Metal toolchain is required.
+
+- **Prebuilt iOS Shader Archive (`iEXL3-v<version>-ios-shaders.tar.gz`):**
+  - `iphoneos/iEXL3.metallib` and `iphonesimulator/iEXL3.metallib`: Metal 3.1 libraries built with `-mios-version-min=18.0` / `-mios-simulator-version-min=18.0`, containing both dynamic function-constant kernels and static Qwen4-35B-A3B (`-DIEXL3_STATIC_35B`, `q35_*`) kernels.
+  - `iphoneos/IEXL3Tensor.metallib` and `iphonesimulator/IEXL3Tensor.metallib`: Metal 4.0 cooperative TensorOps prefill libraries built with `-mios-version-min=26.0` / `-mios-simulator-version-min=26.0` for Apple A20 Pro / iOS 26+ hardware.
+  - `SHA256SUMS.txt`: per-file SHA-256 checksums for all four `.metallib` artifacts (in addition to the release-level `SHA256SUMS.txt`).
+  - Copy the slice matching `$(PLATFORM_NAME)` (`iphoneos` or `iphonesimulator`) into `$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/` in a build phase (or embed `iphoneos/*.metallib` directly for device-only builds). Because `iEXL3.metallib` is named separately from `default.metallib`, it never collides with an app's own `.metal` shaders.
+- **Automatic Shader & `IEXL3Tensor.metallib` Lookup:**
+  - Applies uniformly across `Session(directory:library:...)`, `SessionPreparation(library:...)`, `Session.testGPU(library:)`, `Session.checkedKernels(library:)`, `VisionInput.encode(imageData:directory:library:...)`, `BenchmarkBuild.current(library:)`, `DeviceBenchmark.run`, and `DeviceBenchmark.generate`.
+  - When `library == nil` (default): `iEXL3Core` checks `Bundle.main` for `iEXL3.metallib` first, then falls back to `MTLDevice.makeDefaultLibrary()` (`default.metallib`, preserving compatibility with apps that compile `Shaders/` directly). On iOS 26+ / macOS 26+, it automatically loads `IEXL3Tensor.metallib` from the same directory as the resolved base library (falling back to `Bundle.main/IEXL3Tensor.metallib`). On iOS 18–25 or when `IEXL3Tensor.metallib` is omitted, prefill transparently uses the Metal 3.1 path with identical numerical output.
+  - When an explicit `library: URL` is passed (for example from a custom bundle via `Session.bundledLibrary(in: myBundle)`): `iEXL3Core` loads that exact `.metallib` and looks for `IEXL3Tensor.metallib` only in the same directory.
+- **Bundled Catalog & Benchmark Resources (`Models.json`, `Imports.json`, `Benchmark.json`):**
+  - SwiftPM packages [`Sources/iEXL3Kit/Resources/`](../Sources/iEXL3Kit/Resources) into `iEXL3_iEXL3Kit.bundle` automatically.
+  - Read SHA-256 pinned profiles via `try Model.catalog(includingImports:)` (`Models.json` + `Imports.json`), match local checkpoint directories via `try Model.identify(folder:)`, manage downloads/verification/NG4 Storage Saver (`SmallTable`) via `ModelLibrary`, and load the 400-token reference trace via `try Trace.standard()` (`Benchmark.json`).
+- **Privacy Manifest (`PrivacyInfo.xcprivacy`) & Required-Reason APIs:**
+  - `iEXL3Kit` bundles [`Sources/iEXL3Kit/Resources/PrivacyInfo.xcprivacy`](../Sources/iEXL3Kit/Resources/PrivacyInfo.xcprivacy) (`NSPrivacyTracking = false`, no tracking domains, no collected data) declaring the three Apple Required-Reason API categories used by `iEXL3Core` and `iEXL3Kit`:
+    - `NSPrivacyAccessedAPICategoryFileTimestamp` (`C617.1`, `3B52.1`): `fstat`, `FileManager.attributesOfItem`, and `URL.resourceValues` for verifying checkpoint shards, resident caches, and user-imported folders.
+    - `NSPrivacyAccessedAPICategorySystemBootTime` (`35F9.1`): `ProcessInfo.processInfo.systemUptime` for elapsed load/prefill/decode telemetry.
+    - `NSPrivacyAccessedAPICategoryDiskSpace` (`E174.1`, `85F4.1`): `fstatfs` and `FileManager.attributesOfFileSystem` for checking free storage before writing `.iexl3-resident` caches or installing models.
+  - Host apps using additional APIs (such as `UserDefaults`) declare those in their own app-level `PrivacyInfo.xcprivacy`.
+
 ### GPU diagnostics
 
 `Session.checkedKernels(library:)` runs the same tests as `Session.testGPU(library:)` and returns the names of the checks that ran. A missing optional kernel leaves its name out of the result. A failed comparison throws. C callers can use `iexl3_check_kernels(library, &checks, &error)` to read `IEXL3KernelChecks`. Bit `n` of `panel_bits` marks a successful comparison at dense precision `n`. The output is cleared on failure.

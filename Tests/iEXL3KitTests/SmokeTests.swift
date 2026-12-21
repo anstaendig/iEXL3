@@ -705,4 +705,26 @@ final class SmokeTests: XCTestCase {
         let tones = Set(spans.map(\.tone))
         XCTAssertEqual(tones, [.plain, .keyword, .literal, .comment, .number])
     }
+
+    func testBundledLibraryLookup() throws {
+        func makeBundle(_ files: [String]) throws -> (URL, Bundle) {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("iexl3-bundle-\(UUID().uuidString).bundle")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            for name in files {
+                try Data("MTLB".utf8).write(to: root.appendingPathComponent(name))
+            }
+            return (root, try XCTUnwrap(Bundle(url: root)))
+        }
+        let empty = try makeBundle([])
+        defer { try? FileManager.default.removeItem(at: empty.0) }
+        XCTAssertNil(Session.bundledLibrary(in: empty.1))
+
+        let fallback = try makeBundle(["default.metallib"])
+        defer { try? FileManager.default.removeItem(at: fallback.0) }
+        XCTAssertEqual(Session.bundledLibrary(in: fallback.1)?.lastPathComponent, "default.metallib")
+
+        let named = try makeBundle(["default.metallib", "iEXL3.metallib"])
+        defer { try? FileManager.default.removeItem(at: named.0) }
+        XCTAssertEqual(Session.bundledLibrary(in: named.1)?.lastPathComponent, "iEXL3.metallib")
+    }
 }

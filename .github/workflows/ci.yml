@@ -7,10 +7,26 @@ on:
 
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Ensure Metal toolchain
-        run: xcrun -sdk macosx metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+        run: |
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1 ||
+             ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1 ||
+             ! xcrun -sdk iphonesimulator metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
       - name: Verify
         run: Tools/verify.sh --ci
+      - name: Verify iOS shaders
+        run: |
+          Tools/metal.sh iphoneos
+          Tools/metal.sh iphonesimulator
+          for sdk in macosx iphoneos iphonesimulator; do
+            for lib in iEXL3.metallib IEXL3Tensor.metallib; do
+              path=".build/shaders/${sdk}/${lib}"
+              test -s "$path"
+              test "$(head -c 4 "$path")" = "MTLB"
+            done
+          done

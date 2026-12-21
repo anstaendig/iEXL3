@@ -4,6 +4,31 @@ All notable changes to **iEXL3** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.2] - 2026-12-21
+
+Turnkey iOS shader artifact distribution and App Store-ready `iEXL3Kit` packaging so downstream iOS apps can depend on `iEXL3` directly via SwiftPM + release artifacts without a sibling source checkout.
+
+### Added
+- **Prebuilt iOS Shader Release Artifact (`iEXL3-v0.0.2-ios-shaders.tar.gz`):**
+  - Published alongside `iEXL3-v0.0.2-macos-arm64.tar.gz` from GitHub Actions `macos-26` (Xcode 26+ / Metal 4 SDK), shipping `iphoneos/` and `iphonesimulator/` slices of both `iEXL3.metallib` (Metal 3.1, dual dynamic function constants + static `-DIEXL3_STATIC_35B` `q35_*` symbols) and `IEXL3Tensor.metallib` (Metal 4.0 cooperative TensorOps prefill), plus internal and release-level `SHA256SUMS.txt`.
+  - `iEXL3-v0.0.2-macos-arm64.tar.gz` now also ships macOS 26 Metal 4 `IEXL3Tensor.metallib`.
+- **Automatic `iEXL3.metallib` Bundle Resolution & Helper:**
+  - `iEXL3Core` (`Metal.mm`) now checks `Bundle.main` for `iEXL3.metallib` before falling back to `MTLDevice.makeDefaultLibrary()` (`default.metallib`) when `library == nil`, and automatically locates `IEXL3Tensor.metallib` beside the resolved library or in `Bundle.main` on iOS 26+ / macOS 26+.
+  - Added `Session.bundledLibrary(in:)` in `iEXL3Kit` and aligned `BenchmarkBuild.current(library:)` with the same `iEXL3.metallib` -> `default.metallib` precedence.
+- **Privacy Manifest (`PrivacyInfo.xcprivacy`):**
+  - Bundled `Sources/iEXL3Kit/Resources/PrivacyInfo.xcprivacy` declaring `NSPrivacyAccessedAPICategoryFileTimestamp` (`C617.1`, `3B52.1`), `NSPrivacyAccessedAPICategorySystemBootTime` (`35F9.1`), and `NSPrivacyAccessedAPICategoryDiskSpace` (`E174.1`, `85F4.1`) with zero tracking or collected data.
+- **Documentation:**
+  - Documented turnkey `v0.0.2` SwiftPM + prebuilt iOS shader integration, `IEXL3Tensor.metallib` lookup rules, `Models.json`/`Imports.json`/`Benchmark.json` catalog access, and Required-Reason API declarations in `README.md` and `docs/reference.md`.
+
+### Changed
+- **Minimum OS Deployment Targets in `Tools/metal.sh`:**
+  - Explicitly passes `-mmacosx-version-min=14.0`, `-mios-version-min=18.0`, and `-mios-simulator-version-min=18.0` when compiling Metal 3.1 `iEXL3.metallib` so libraries built on Xcode 26+ load cleanly on iOS 18+ and macOS 14+, while keeping `26.0` minimum deployment targets for Metal 4 `IEXL3Tensor.metallib`.
+- **CI & Release Workflows:**
+  - Upgraded `.github/workflows/ci.yml` and `.github/workflows/release.yml` to `macos-26` and added `iphoneos` / `iphonesimulator` Metal 3.1 + Metal 4 shader verification with `MTLB` magic checks.
+- **Bundle Verifier (`Tools/verify-bundle.sh`):**
+  - Accepts either `iEXL3.metallib` or `default.metallib` alongside `IEXL3Tensor.metallib` in app bundles and `DeviceShaders/`.
+- **CLI Version:** Bumped `iexl3 --version` to `0.0.2`.
+
 ## [0.0.1] - 2026-12-21
 
 Initial public open-source release of **iEXL3** — a zero-dependency Swift 6, C++20/Objective-C++, and Metal 3.1/4 local inference engine built for the Apple A20 Pro (iPhone), running Qwen4-35B-A3B and config-driven Qwen4-family EXL3 MoE checkpoints natively on-device.

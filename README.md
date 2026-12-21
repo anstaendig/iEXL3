@@ -68,13 +68,15 @@ Tools/                           iOS/host shader compiler, `iEXL3Lab` builder, c
 
 ## Integrating `iEXL3Kit` in an iOS App
 
-iEXL3 uses no unsafe build flags, so an iOS app can depend on it directly with SwiftPM:
+iEXL3 uses no unsafe build flags and zero third-party dependencies, so an iOS app can consume it directly via SwiftPM + the prebuilt iOS shader release artifact without cloning `iEXL3` side by side:
 
 ```swift
-.package(url: "https://github.com/anstaendig/iEXL3.git", from: "0.0.1")
+.package(url: "https://github.com/anstaendig/iEXL3.git", from: "0.0.2")
 ```
 
-Add `.product(name: "iEXL3Kit", package: "iEXL3")` to your app target, compile `Shaders/` with `IEXL3_STATIC_35B=1` for static Qwen4-35B-A3B specialization, and embed `Accelerators/` as a Metal 4 library target (`IEXL3Tensor.metallib`, iOS 26+).
+1. Add `.product(name: "iEXL3Kit", package: "iEXL3")` to your app target (this also bundles `Models.json`, `Imports.json`, `Benchmark.json`, and `PrivacyInfo.xcprivacy` in `iEXL3_iEXL3Kit.bundle`).
+2. Download `iEXL3-v0.0.2-ios-shaders.tar.gz` from the [GitHub Release](https://github.com/anstaendig/iEXL3/releases/tag/v0.0.2), verify it against `SHA256SUMS.txt`, and copy `iphoneos/{iEXL3.metallib,IEXL3Tensor.metallib}` for device builds (`iphonesimulator/` for Simulator builds) into your app bundle resources (for example via a Copy/Run Script phase selecting `$(PLATFORM_NAME)/*.metallib`). Building `Shaders/` (`IEXL3_STATIC_35B=1`) and `Accelerators/` (`IEXL3Tensor.metallib`, Metal 4) directly from source also remains supported.
+3. Open `Session` with `library: nil` — `iEXL3` automatically loads `Bundle.main/iEXL3.metallib` (falling back to `default.metallib`) and loads `IEXL3Tensor.metallib` beside it on iOS 26+ for Metal 4 cooperative TensorOps prefill:
 
 ```swift
 import Foundation
@@ -84,13 +86,13 @@ var settings = Settings(systemPrompt: "Answer concisely.")
 settings.preparedWeights = true
 settings.prediction = true
 
-let session = try Session(directory: modelURL, library: metallibURL, settings: settings, predictorAvailable: true)
+let session = try Session(directory: modelURL, settings: settings, predictorAvailable: true)
 let reply = try await session.reply(to: "What is the capital of Finland?") { chunk in
     print(chunk, terminator: "")
 }
 ```
 
-For C/C++ integration, include [`Sources/iEXL3Core/include/iEXL3.h`](Sources/iEXL3Core/include/iEXL3.h) (`iexl3_plan`, `iexl3_open`, `iexl3_model_info`, `iexl3_encode_image`, `iexl3_encode_image_file`, `iexl3_prefill`, `iexl3_prefill_vision`, `iexl3_sample`, `iexl3_advance`, and `iexl3_*_constrained`).
+See [Technical Reference — iOS App Integration, Shaders, Catalogs & Privacy Manifest](docs/reference.md#ios-app-integration-shaders-catalogs--privacy-manifest) for exact shader lookup rules, `Session.bundledLibrary(in:)`, catalog APIs, and Apple Required-Reason API declarations. For C/C++ integration, include [`Sources/iEXL3Core/include/iEXL3.h`](Sources/iEXL3Core/include/iEXL3.h) (`iexl3_plan`, `iexl3_open`, `iexl3_model_info`, `iexl3_encode_image`, `iexl3_encode_image_file`, `iexl3_prefill`, `iexl3_prefill_vision`, `iexl3_sample`, `iexl3_advance`, and `iexl3_*_constrained`).
 
 ## Building for iPhone & Host Verification
 
@@ -118,7 +120,7 @@ python3 Tools/checkpoints.py exl2.65 ./models/exl2.65 --prediction
 - [Technical Reference](docs/reference.md) — Profiles, `IEXL3_*` env vars, OpenAI server contract, tools/vision/structured/config APIs, and backlog
 - [Agent Instructions](AGENTS.md) — Layer boundaries, sibling app contract, strict invariants, and verification commands
 - [Contributing Guide](CONTRIBUTING.md) — Git hook setup, zero-comments policy, and PR checklist
-- [Changelog](CHANGELOG.md) — Release history and `v0.0.1` highlights
+- [Changelog](CHANGELOG.md) — Release history and highlights
 - [Security Policy](SECURITY.md) — `--serve` threat model, defences, and vulnerability reporting
 - [RillApp](https://github.com/anstaendig/RillApp) — Companion iOS application built on `iEXL3Kit`
 

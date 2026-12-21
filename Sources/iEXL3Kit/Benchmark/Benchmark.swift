@@ -33,11 +33,14 @@ public struct BenchmarkBuild: Codable, Equatable, Sendable {
     public static func current(library: URL? = nil) throws -> BenchmarkBuild {
         let bundle = Bundle.main
         guard let executable = bundle.executableURL,
-              let shaders = library ?? bundle.url(forResource: "default", withExtension: "metallib") else {
+              let shaders = library ?? Session.bundledLibrary(in: bundle) else {
             throw IEXL3Failure("Cannot identify the benchmark executable and Metal library.")
         }
         let debug = bundle.url(forResource: executable.lastPathComponent + ".debug", withExtension: "dylib")
-        let tensors = shaders.deletingLastPathComponent().appendingPathComponent("IEXL3Tensor.metallib")
+        let beside = shaders.deletingLastPathComponent().appendingPathComponent("IEXL3Tensor.metallib")
+        let tensors = FileManager.default.fileExists(atPath: beside.path)
+            ? beside
+            : (library == nil ? bundle.url(forResource: "IEXL3Tensor", withExtension: "metallib") : nil)
         let device = MTLCreateSystemDefaultDevice()
         let source = try bundle.url(forResource: "iEXL3Source", withExtension: "json").map {
             try JSONDecoder().decode(Source.self, from: Data(contentsOf: $0))
@@ -47,8 +50,7 @@ public struct BenchmarkBuild: Codable, Equatable, Sendable {
                                   build: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
                                   executableSHA256: digest(executable), debugLibrarySHA256: debug.map(digest),
                                   shadersSHA256: digest(shaders),
-                                  tensorLibrarySHA256: FileManager.default.fileExists(atPath: tensors.path)
-                                    ? digest(tensors) : nil, gpu: device?.name,
+                                  tensorLibrarySHA256: tensors.map(digest), gpu: device?.name,
                                   maximumBufferBytes: device?.maxBufferLength)
     }
 }

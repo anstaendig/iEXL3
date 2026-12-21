@@ -514,6 +514,10 @@ public actor Session {
     }
 
     public static var availableMemory: UInt64 { iexl3_available_memory() }
+    public static func bundledLibrary(in bundle: Bundle = .main) -> URL? {
+        bundle.url(forResource: "iEXL3", withExtension: "metallib")
+            ?? bundle.url(forResource: "default", withExtension: "metallib")
+    }
     func prepareFirstTurn() {
         if !inUse && !Task.isCancelled { core.stagePrefix() }
     }

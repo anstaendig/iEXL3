@@ -10,15 +10,19 @@ for key in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
         exit 1
     fi
 done
-test -s "$app/default.metallib"
+test -s "$app/iEXL3.metallib" || test -s "$app/default.metallib"
 test -s "$app/IEXL3Tensor.metallib"
 for name in Models Imports Benchmark; do
     cmp "$engine/Sources/iEXL3Kit/Resources/$name.json" "$app/iEXL3_iEXL3Kit.bundle/$name.json"
 done
 if [[ "$(basename "$app")" == Rill.app || "$(basename "$app")" == iEXL3.app ]]; then
     if [[ -d DeviceShaders ]]; then
-        for library in default.metallib IEXL3Tensor.metallib; do
-            cmp "DeviceShaders/$library" "$app/$library"
+        test -s DeviceShaders/iEXL3.metallib || test -s DeviceShaders/default.metallib
+        test -s DeviceShaders/IEXL3Tensor.metallib
+        for library in iEXL3.metallib default.metallib IEXL3Tensor.metallib; do
+            if [[ -f "DeviceShaders/$library" ]]; then
+                cmp "DeviceShaders/$library" "$app/$library"
+            fi
         done
     fi
     bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
