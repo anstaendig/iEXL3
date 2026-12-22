@@ -2991,3 +2991,23 @@ The chip profile showed two delays between layers. The GPU slows down when it ha
 The tiny commands helped in the isolated probe, where the GPU had no other work. In a reply, the cached experts already keep it busy during most reads, so they mostly compete with real work. Keeping the GPU awake all the time was far worse and was only checked once.
 
 The engine now uses polling and early submission on the A20 Pro. The engine version adds one check: at the end of each pass it confirms that the last command succeeded. The combined check on the Duo still has to cover that version.
+
+### Returning the extra cache in a simulated shortage
+
+Raw records: [duo-a20-dec22-pinned.json](../Benchmarks/results/duo-a20-dec22-pinned.json).
+
+These runs copy the shortage that ended the lab app. From the second reply the app holds 640 MiB of random data, which iOS cannot compress, and a 900 MiB block that the GPU has pinned. Both stay until the fourth reply is done.
+
+| Setup | Conversations | Code | Writing | Least room |
+| --- | ---: | ---: | ---: | ---: |
+| 4,608 MiB, never returned | 2 | 8.35 s | 8.50 s | 727–741 MiB |
+| 4,608 MiB, returned in a shortage | 4 | 8.44 and 8.65 s | 8.36 and 8.94 s | 725–850 MiB |
+| Fixed 4,096 MiB | 2 | 8.88 s | 8.63 s | 1,010–1,037 MiB |
+
+The safeguard returned the extra 508 MiB in every run, during the second reply. The app’s own memory fell from about 5,520 to 5,010 MiB, which is the level of the fixed 4,096 MiB setup. These are too few runs to compare speed. They show no large cost.
+
+The unprotected build also survived. The shortage reached 9.2–9.3 GiB pinned while it was held, and the real kills came at 9.76 and 9.78 GiB. An app cannot pin that much itself, because iOS and Metal limit it earlier. So these runs prove that the safeguard acts and keeps the reply correct. They do not prove that it would have prevented the two kills.
+
+Three more conversations compared scores under the same pressure. The cache shrank in the middle of a reply in two of them, and one grew back to full size later. All 624 target draws matched the serial engine.
+
+The engine now includes the safeguard and the new response to memory warnings on the A20 Pro.

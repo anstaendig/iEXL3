@@ -146,7 +146,7 @@ sequenceDiagram
 
 1. **17-Bank Argument-Buffer Cache ([`BankCount.h`](../Sources/iEXL3Core/BankCount.h), [`Metal.mm`](../Sources/iEXL3Core/Metal.mm)):**
    - Splits the expert cache across up to `IEXL3_BANKS = 17` Metal buffers (each capped at `min(device.maxBufferLength, 1 GiB)` with whole-slot alignment so a `4 GiB` cache works even on `256 MiB`-per-buffer devices) bound through a single Metal argument buffer.
-   - On the A20 Pro automatic profile, iEXL3 reads the first prompt with at most `4096 MiB` of cache. Before the first generated token's next pass it checks free memory again and adds whole Metal banks up to `4608 MiB`. A refused allocation, a cancellation or a memory warning keeps the smaller cache.
+   - On the A20 Pro automatic profile, iEXL3 reads the first prompt with at most `4096 MiB` of cache. Before the first generated token's next pass it checks free memory again and adds whole Metal banks up to `4608 MiB`. A refused allocation or a cancellation keeps the smaller cache. The extra banks also depend on how much memory the whole phone has left. See [Memory](#memory-warnings-and-phone-wide-shortages).
 2. **4 KiB APFS/NVMe Block Alignment ([`Checkpoint.mm`](../Sources/iEXL3Core/Checkpoint.mm), [`Pager.hpp`](../Sources/iEXL3Core/Pager.hpp)):**
    - Instead of padding file reads to `16 KiB` Darwin VM pages, `Checkpoint` aligns direct `F_NOCACHE` (`IEXL3_BYPASS_FILE_CACHE`) expert reads to **4 KiB APFS/NVMe physical blocks** (`IEXL3_PAGE_IO`). Each 32-bit GPU slot ticket packs `physicalSlot | ((prefixBytes / 4) << 16)`: the kernel offsets its pointer by the high 16-bit word displacement so leading block bytes never enter dot products, fitting `+19` extra experts in `1,536 MiB` (`+32` in `2,560 MiB`) and cutting read amplification.
 3. **Early Route Publication & Single-SIMD `select_cached` Indirect Dispatch:**
@@ -218,7 +218,7 @@ Each threshold is inclusive. Stop tokens end drafting and the sequential target 
 
 ## 6. Memory Accounting, Long-Context KV8/KV4 & iOS Jetsam Safety
 
-iOS terminates foreground apps based on **private dirty memory (`phys_footprint`)**, not virtual address space. iEXL3 coordinates six mechanisms across [`Planning.hpp`](../Sources/iEXL3Core/Planning.hpp), [`Resident.mm`](../Sources/iEXL3Core/Resident.mm), [`KVLayout.h`](../Sources/iEXL3Core/KVLayout.h), and [`Prompt.mm`](../Sources/iEXL3Core/Prompt.mm):
+iOS terminates foreground apps based on **private dirty memory (`phys_footprint`)**, not virtual address space. It can also end an app when the whole phone runs out of pages, even if the app is within its own limit. iEXL3 coordinates seven mechanisms across [`Planning.hpp`](../Sources/iEXL3Core/Planning.hpp), [`Resident.mm`](../Sources/iEXL3Core/Resident.mm), [`KVLayout.h`](../Sources/iEXL3Core/KVLayout.h), and [`Prompt.mm`](../Sources/iEXL3Core/Prompt.mm):
 
 1. **Zero-Footprint Read-Only Clean Mappings (`.iexl3-resident` & `.iexl3-draft`):**
    - When `preparedWeights` (`IEXL3_FILE_WEIGHTS` / `IEXL3_PREPARE=1`) is enabled on a writable model directory, converted dense matrices (`1,384 MiB` at Q4 to `2,222 MiB` at Q8 on Balanced) and draft experts (`~294 MiB`) stream atomically to disk with per-slice SHA-256 digests and shape signatures.
@@ -241,6 +241,14 @@ iOS terminates foreground apps based on **private dirty memory (`phys_footprint`
    - Large multi-tile prefill staging and draft input buffers are freed as soon as generation starts. Optional pre-send warming (`SessionPreparation` / [`OpeningOrder.hpp`](../Sources/iEXL3Core/OpeningOrder.hpp) / `iexl3_stage_prefix`) preloads universal system-header experts in 16-read waves while the user types (capped at `<= 50%` of slots, `24`/layer, `1 GiB`), aborting immediately on Send, Low Power Mode, or `.serious` thermal state.
 6. **Non-Blocking 12-Bank Gentle Cache Shrink (`iexl3_request_cache_reduction`):**
    - `Session.requestCacheReduction()` sets an atomic flag safe to call directly from a UIKit memory-warning handler. At the next layer fence (prefill) or block fence (decode), `Pager::shrink` drains in-flight reads, drops the retry checkpoint, releases banks gradually (targeting a gentle 12-bank step down toward `minimumBanks` rather than halving), and compacts surviving `SlotMap` tickets in place without reallocating Metal buffers or losing context/RNG state.
+
+### Memory Warnings and Phone-Wide Shortages
+
+7. **Conditional Extra Cache on A20 Pro (`MemoryPlan`, `Engine::returnExtraCache`):**
+   - iOS sends a critical memory warning once an app uses 80% of its limit, about `4,915` of `6,144 MiB` on the iPhone Duo. A `4,608 MiB` expert cache reaches that during long replies even when the phone has memory to spare. Other processes can also pin pages. iOS ended the test app twice when the phone as a whole ran short.
+   - The banks above `4,096 MiB` are therefore treated as a loan. iEXL3 counts free, file-backed and purgeable pages across the phone. It adds the extra banks only with at least `1,700 MiB` of such room, and otherwise checks again after `30 s`.
+   - After a memory warning, iEXL3 keeps the whole cache if the phone still has `1,200 MiB` of room and the app has `768 MiB` left. Otherwise it releases only the extra banks and does not add them again in that session. A second warning uses the gradual reduction above.
+   - Without a warning, falling below `900 MiB` of room also releases the extra banks. They can return after `30 s` if the room does. `Telemetry.returnedCaches` counts these releases. The [Duo memory tests](duo.md#memory-warnings-and-the-larger-cache) cover both responses.
 
 ---
 

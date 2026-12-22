@@ -228,13 +228,24 @@ void Engine::stagePrefix(IEXL3Progress progress,void *context) {
 void Engine::serviceCache() {
     u32 drop=0;
     if(cacheState.load(std::memory_order_relaxed)==CacheState::requested) {
+        if(extraBanks) {
+            if(deviceRoom()<MemoryPlan::warningRoom || iexl3_available_memory()<MemoryPlan::warningReserve) {
+                returnExtraCache();
+                extraCapacity=0;
+            }
+            cacheState=CacheState::ready;
+            return;
+        }
         drop=0;
     } else {
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
 
         if(pager && pager->canShrink() && iexl3_available_memory()<(192ull<<20))
             drop=1;
-        else return;
+        else {
+            if(extraBanks && deviceRoom()<MemoryPlan::returnRoom)returnExtraCache();
+            return;
+        }
 #else
         return;
 #endif
@@ -245,6 +256,8 @@ void Engine::shrinkCache(u32 banks) {
     gpu.prefillWeights.reset();
     memoryPressure=true;
     dropPrompt();
+    extraBanks=0;
+    extraCapacity=0;
     pager->shrink(banks);
     memoryCeiling=std::min<u64>(memoryCeiling,gpu.device.currentAllocatedSize+iexl3_available_memory());
     stats.cache_bytes=pager->size();
@@ -563,8 +576,23 @@ u32 Engine::verifyBlock(const u32 *ids,u32 n,u32 ready,float temp,float topP,u32
     }
 }
 
+void Engine::returnExtraCache() {
+    extraCapacity=gpu.executionStats.cache_budget_bytes;
+    pager->shrink(std::exchange(extraBanks,0));
+    growthTime=timeNow()+MemoryPlan::growthPause;
+    stats.cache_bytes=gpu.executionStats.cache_budget_bytes=pager->size();
+    stats.cache_slots=pager->slots();
+    ++gpu.executionStats.returned_caches;
+}
+
 void Engine::expandCache() {
+    if(timeNow()<growthTime)return;
+    if(deviceRoom()<MemoryPlan::growthRoom) {
+        growthTime=timeNow()+MemoryPlan::growthPause;
+        return;
+    }
     const auto target=std::exchange(extraCapacity,0);
+    const auto banks=pager->bankCount();
     if(target<=stats.cache_bytes || memoryPressure || stats.cache_reductions ||
        cancelled.load() || cacheState!=CacheState::ready)return;
     const auto amount=target-stats.cache_bytes;
@@ -577,6 +605,7 @@ void Engine::expandCache() {
             stats.cache_bytes=pager->size();
             stats.cache_slots=pager->slots();
             gpu.executionStats.cache_budget_bytes=target;
+            extraBanks=pager->bankCount()-banks;
         }
     } catch(const MetalAllocation &) {
         return;

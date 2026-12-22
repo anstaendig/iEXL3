@@ -59,6 +59,7 @@ struct Workspace {
 struct DraftLookup {
     u32 row,id,last,older;
 };
+u64 deviceRoom();
 class Engine {
     std::string modelFolder;
     Checkpoint source;
@@ -79,6 +80,9 @@ class Engine {
     IEXL3Stats stats{};
     u64 memoryCeiling=0, extraCapacity=0;
     void expandCache();
+    void returnExtraCache();
+    u32 extraBanks=0;
+    double growthTime=0;
     u32 attentionRows=0;
     enum class CacheState { minimum, ready, requested };
     std::atomic<CacheState> cacheState{CacheState::minimum};

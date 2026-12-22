@@ -180,7 +180,7 @@ public struct Telemetry: Sendable, Codable {
     public let promptMetalBytes: UInt64?
     public let promptAvailableBytes: UInt64?
     public let attentionBytes: UInt64?
-    public let boundAttentionBytes, cacheBudgetBytes: UInt64?
+    public let boundAttentionBytes, cacheBudgetBytes, returnedCaches: UInt64?
     public let weightsBytes: UInt64
     public let mappedBytes: UInt64
     public let preparedBytes: UInt64
@@ -228,6 +228,7 @@ public struct Telemetry: Sendable, Codable {
         attentionBytes = raw.kv_bytes
         boundAttentionBytes = execution?.bound_kv_bytes
         cacheBudgetBytes = execution?.cache_budget_bytes
+        returnedCaches = execution?.returned_caches
         weightsBytes = raw.weights_bytes
         mappedBytes = raw.mapped_bytes
         tensorDispatches = raw.tensor_dispatches

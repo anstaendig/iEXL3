@@ -15,6 +15,13 @@ extern "C" uint64_t iexl3_available_memory(void) {
 #endif
 }
 namespace iexl3 {
+u64 deviceRoom() {
+    static const host_t host=mach_host_self();
+    vm_statistics64_data_t memory{};
+    mach_msg_type_number_t count=HOST_VM_INFO64_COUNT;
+    if(host_statistics64(host,HOST_VM_INFO64,reinterpret_cast<host_info64_t>(&memory),&count)!=KERN_SUCCESS)return 0;
+    return (u64(memory.free_count)+memory.external_page_count+memory.purgeable_count)*vm_kernel_page_size;
+}
 static u64 footprint() {
     task_vm_info_data_t info{};
     mach_msg_type_number_t count=TASK_VM_INFO_COUNT;

@@ -425,6 +425,17 @@ static void checkSlotShrink() {
     bool rejected=false;
     try{map.shrink(std::vector<u32>(4,0),4);}catch(...){rejected=true;}
     require(rejected,"Shrink accepted an invalid target size");
+    map.grow(6);
+    for(u32 k=0;k<8;++k)
+        require(map.resident(k)==(moved[k]<4),"Growth after a shrink lost an expert");
+    std::array<bool,6> used{};
+    for(u32 k=0;k<8;++k)if(moved[k]<4)used[moved[k]]=true;
+    for(u32 k : {0u,2u}) {
+        const u32 slot=map.reserve(k);
+        require(slot<6 && !used[slot],"Growth after a shrink reused an occupied slot");
+        used[slot]=true;
+        map.release(slot,false);
+    }
 }
 
 static void checkShardHeader() {
