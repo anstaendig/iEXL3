@@ -3011,3 +3011,35 @@ The unprotected build also survived. The shortage reached 9.2–9.3 GiB pinned w
 Three more conversations compared scores under the same pressure. The cache shrank in the middle of a reply in two of them, and one grew back to full size later. All 624 target draws matched the serial engine.
 
 The engine now includes the safeguard and the new response to memory warnings on the A20 Pro.
+
+### Keeping model memory ready
+
+Raw records: [duo-a20-dec22-weights-ready.json](../Benchmarks/results/duo-a20-dec22-weights-ready.json).
+
+Metal prepares memory for the GPU when a command first needs it, and it can release that memory again while the user reads. These runs ask for it earlier. Twelve checks matched 2,496 serial target draws before any timing.
+
+**Long prompts.** Two prompts with 627 and 3,652 tokens, each in both orders. Three follow-ups come after each one.
+
+| Requested | First reply | Pairs ahead | Whole conversation | Pairs ahead | Follow-ups |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Weights near the end of a long prompt | −3.7% | 4 of 4 | −2.4% | 4 of 4 | +1.4% |
+| Weights and experts near the end of a long prompt | −2.5% | 3 of 4 | +0.5% | 2 of 4 | +4.2% |
+| Weights and experts before Send and with each message | −5.5% | 4 of 4 | −2.5% | 4 of 4 | +2.9% |
+| Same, never released | −5.2% | 4 of 4 | −3.1% | 4 of 4 | +0.0% |
+
+**Short prompts with 20 seconds between messages.** Two prompts, each in both orders.
+
+| Requested | First word of follow-ups | Rest of the follow-ups | Whole conversation | Pairs ahead |
+| --- | ---: | ---: | ---: | ---: |
+| Weights with each message | +2.9% | +1.1% | +1.0% | 2 of 4 |
+| Weights and experts with each message | −17.1% | +4.4% | −1.0% | 2 of 4 |
+| Weights and experts before Send and with each message | −9.0% | +5.5% | −0.1% | 2 of 4 |
+| Same, never released | −13.0% | +0.5% | +9.9% | 0 of 4 |
+
+All changes are medians against the current engine of that build, which did not yet poll or submit early.
+
+Three of the four versions release their request after the first reply step. Metal then has to prepare the memory again while the reply is running, which fits the slower follow-ups. The version that never releases avoids that, but its first short reply took 26% longer. The cache grows right after the first token, and that version requests all of it again at that moment.
+
+Most conversations with pauses also had one start that was 0.2–0.4 s slower than the others. It appeared in every setup, at different messages. Time spent reading and on the GPU was the same as in normal starts. The next build adds time markers to find it.
+
+The next build holds the memory until the reply ends and leaves the added banks out of the running request.
