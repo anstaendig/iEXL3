@@ -94,11 +94,25 @@ GPU::GPU(const char *path,ModelConfig shape) : config(shape) {
     }
     queue = [device newCommandQueue];
     require(queue != nil, "Unable to allocate Metal command queue");
+    if(a20Pro) {
+        finished=[device newSharedEvent];
+        opened=[device newSharedEvent];
+        require(finished && opened,"Unable to allocate Metal shared events");
+    }
 }
 GPU::~GPU() { discard(); }
+static void spinPause() {
+#if defined(__arm64__)
+    __builtin_arm_wfe();
+#endif
+}
 void GPU::discard() {
     if (encoder) [encoder endEncoding];
     encoder=nil;pending=nil;
+    openAll();
+    for(Command c : unchecked)[c waitUntilCompleted];
+    unchecked.clear();
+    tickets.clear();
 }
 
 Pipeline GPU::optionalKernel(const std::string &name,u32 threads) {
@@ -173,9 +187,10 @@ void GPU::unpack(const Meta &m,Buffer raw,Buffer left,Binding right,Buffer tmp,B
     launch("unpack_input",grid(m.k/128,m.rows/16),256,raw,left,tmp,m);
     launch("unpack_output",grid(m.k/8,m.rows/128),256,tmp,right,output,m);
 }
-void GPU::begin() {
+void GPU::begin(u64 ticket) {
     require(!pending && !encoder,"Unbalanced command encoding");
     pending = [queue commandBuffer];
+    if(ticket)[pending encodeWaitForEvent:opened value:ticket];
     encoder = [pending computeCommandEncoder];
     require(encoder!=nil,"Metal refused a compute pass");
 }
@@ -183,10 +198,37 @@ Command GPU::commit() {
     require(encoder != nil, "No command to submit");
     [encoder endEncoding]; encoder=nil;
     Command c = pending; pending=nil;
+    if(finished) {
+        [c encodeSignalEvent:finished value:++finishTicket];
+        tickets[(__bridge const void *)c]=finishTicket;
+    }
     [c commit];
     return c;
 }
+bool GPU::ready(Command c) const {
+    const auto entry=tickets.find((__bridge const void *)c);
+    return entry==tickets.end() ? c.status==MTLCommandBufferStatusCompleted : finished.signaledValue>=entry->second;
+}
+void GPU::settle() {
+    for(Command c : std::exchange(unchecked,{})) {
+        [c waitUntilCompleted];
+        checkMetal(c.status==MTLCommandBufferStatusCompleted,c.error,"Metal compute failed");
+        seconds += c.GPUEndTime - c.GPUStartTime;
+    }
+}
 void GPU::wait(Command c) {
+    if(const auto entry=tickets.find((__bridge const void *)c);entry!=tickets.end()) {
+        const double limit=timeNow()+pollLimit;
+        while(!ready(c) && c.status!=MTLCommandBufferStatusError && timeNow()<limit)spinPause();
+        const bool done=ready(c);
+        tickets.erase(entry);
+        if(done) {
+            settle();
+            unchecked.push_back(c);
+            return;
+        }
+    }
+    settle();
     [c waitUntilCompleted];
     checkMetal(c.status==MTLCommandBufferStatusCompleted,c.error,"Metal compute failed");
     seconds += c.GPUEndTime - c.GPUStartTime;

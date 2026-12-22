@@ -151,11 +151,12 @@ void Engine::pipelined(const Run &p) {
     Command previous=nil, predPrev=nil;
     const bool lookahead=forecastHistory!=nil;
     bool issued=false;
+    Command following=nil;
     auto guessPtr=[&](u32 layer) {
         return static_cast<const Route *>(w.guesses.contents)+size_t(layer&1)*IEXL3_MAX_BLOCK*Active;
     };
     for(u32 i=0;i<gpu.config.layers;++i) @autoreleasepool {
-        Command producer=gpu.commit(),pred=nil,cached=nil;
+        Command producer=following ? std::exchange(following,nil) : gpu.commit(),pred=nil,cached=nil;
         try {
 
             if(predPrev) {
@@ -176,15 +177,19 @@ void Engine::pipelined(const Run &p) {
             pager->encodeCached(gpu,i,p,w.routes,w.x,w.expert);
             cached=gpu.commit();
 
-            gpu.begin();
+            const bool more=i+1<gpu.config.layers;
+            const u64 ticket=more ? gpu.gate() : 0;
+            gpu.begin(ticket);
             pager->encodeTile(gpu,p,w.x,w.expert,{},true);
             combine(p,true);
-            if(i+1<gpu.config.layers)route(i+1,p,lookahead);
+            if(more)route(i+1,p,lookahead);
+            if(ticket)following=gpu.commit();
             if(previous) { gpu.wait(previous); previous=nil; }
             gpu.wait(producer);
             if(cancelled.load())throw std::runtime_error("Generation cancelled");
             pager->prepare(i,static_cast<const Route *>(w.routes.contents),p.batch,{},nullptr,true);
-            if(pred && pred.status==MTLCommandBufferStatusCompleted) {
+            gpu.open(ticket);
+            if(pred && gpu.ready(pred)) {
                 gpu.wait(pred);
                 pred=nil;
                 pager->forecast(i+1,guessPtr(i+1),p.batch);
@@ -193,6 +198,8 @@ void Engine::pipelined(const Run &p) {
             previous=cached;
             predPrev=pred;
         } catch(...) {
+            gpu.openAll();
+            [following waitUntilCompleted];
             [predPrev waitUntilCompleted];
             [previous waitUntilCompleted];
             [producer waitUntilCompleted];
@@ -474,6 +481,7 @@ void Engine::eval(const u32 *ids,size_t n,float *out,size_t count,bool all,IEXL3
         if(draft && draft->inputs.length>size_t(IEXL3_MAX_BLOCK)*gpu.config.hidden*4)
             draft->inputs=gpu.buffer(size_t(IEXL3_MAX_BLOCK)*gpu.config.hidden*4);
     }
+    gpu.settle();
     stats.eval_seconds+=timeNow()-t0;stats.gpu_seconds+=gpu.seconds-oldGpu;
     valid=true;
 }

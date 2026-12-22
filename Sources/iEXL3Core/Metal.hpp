@@ -61,6 +61,11 @@ class GPU {
     Command pending;
     id<MTLComputeCommandEncoder> encoder;
     std::unordered_map<std::string,Pipeline> kernels;
+    id<MTLSharedEvent> finished=nil, opened=nil;
+    u64 finishTicket=0, openTicket=0;
+    std::unordered_map<const void *,u64> tickets;
+    std::vector<Command> unchecked;
+    static constexpr double pollLimit=0.004;
     inline void bind(u32 i, Buffer buf) { [encoder setBuffer:buf offset:0 atIndex:i]; }
     inline void bind(u32 i, Binding b) { [encoder setBuffer:b.buffer offset:b.offset atIndex:i]; }
     template<class T> inline void bind(u32 i, const T &value) {
@@ -94,7 +99,12 @@ public:
                                   indirectBufferOffset:indirect.offset
                                   threadsPerThreadgroup:grid(threads)];
     }
-    void begin();
+    void begin(u64 ticket=0);
+    u64 gate() { return opened ? ++openTicket : 0; }
+    void open(u64 ticket) { if(opened && opened.signaledValue<ticket)opened.signaledValue=ticket; }
+    void openAll() { open(openTicket); }
+    bool ready(Command command) const;
+    void settle();
     void unpack(const Meta &m,Buffer raw,Buffer left,Binding right,Buffer tmp,Buffer output);
     void discard();
     Command commit();

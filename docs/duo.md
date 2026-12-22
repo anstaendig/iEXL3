@@ -2974,3 +2974,20 @@ The warning arrives at 4,915 MiB, which is 80% of the app’s limit on this phon
 The new policy checks the whole phone. It keeps the cache at a warning when the phone has at least 1,200 MiB of room and the app has at least 768 MiB left. Otherwise it returns only the extra 512 MiB. Between steps it also returns the extra part when room falls below 900 MiB. It grows again after a pause once room is back above 1,700 MiB.
 
 The checks forced a shrink during a reply and a second growth. Every token, seed and score matched the serial engine. Without a shortage, the policy changed the median conversation by 0.04% across six pairs and read the same experts.
+
+### Keeping the GPU awake during reads
+
+Raw records: [duo-a20-dec21-awake.json](../Benchmarks/results/duo-a20-dec21-awake.json).
+
+The chip profile showed two delays between layers. The GPU slows down when it has nothing to do for 0.4 ms, and a forecast read can hold up a read the reply needs. These runs test a remedy for each in whole conversations. They also repeat polling with early submission.
+
+| Change | Whole conversation, median | Pairs ahead | Follow-ups, median | Pairs ahead |
+| --- | ---: | ---: | ---: | ---: |
+| Poll and submit early | −3.2% | 4 of 4 | −3.7% | 4 of 4 |
+| Poll, submit early, keep the GPU awake during reads | +0.1% | 2 of 4 | −0.4% | 2 of 4 |
+| Keep the GPU awake during reads | +0.7% | 2 of 4 | +1.9% | 0 of 4 |
+| Lower disk priority for forecasts | +0.9% | 2 of 4 | +0.9% | 1 of 4 |
+
+The tiny commands helped in the isolated probe, where the GPU had no other work. In a reply, the cached experts already keep it busy during most reads, so they mostly compete with real work. Keeping the GPU awake all the time was far worse and was only checked once.
+
+The engine now uses polling and early submission on the A20 Pro. The engine version adds one check: at the end of each pass it confirms that the last command succeeded. The combined check on the Duo still has to cover that version.
