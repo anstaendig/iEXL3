@@ -3082,3 +3082,27 @@ These are medians for whole conversations. Holding the memory removed the slowdo
 The expert cache holds quantized weights, which hardly compress. iOS gains almost nothing from the work. A request at Send comes too late to hide the unpacking, so every version still had some slow starts. The next test makes the request while the user types.
 
 **A missed cache growth.** After the 3,652-token prompt, the two versions that requested the reply weights early did not get the larger cache. The phone was briefly below the 1,700 MiB that growth requires. The engine only checked again after 30 s, which was longer than the conversation. The next build checks after 2 s.
+
+### Preparing memory while the user types
+
+Raw records: [duo-a20-dec22-typing.json](../Benchmarks/results/duo-a20-dec22-typing.json).
+
+iOS [compresses the idle expert cache](#holding-model-memory-until-the-reply-ends) while the user reads, and the next prompt has to wait for it. These versions bring the memory back two seconds before each follow-up, as an app could do when the user starts typing. The full version also prepares it before the first Send and three layers before the end of a long prompt. Both hold it until the reply ends.
+
+Each version ran four conversations of four replies per setup, in both orders. The numbers are medians against the current engine.
+
+| Setup | Version | Whole conversation | Pairs ahead | First word of follow-ups |
+| --- | --- | ---: | ---: | ---: |
+| 20-second pauses | Before follow-ups | −6.0% | 3 of 4 | −34.8% |
+| 20-second pauses | Full | −8.6% | 4 of 4 | −33.9% |
+| 60-second pauses | Before follow-ups | −22.8% | 4 of 4 | −54.0% |
+| 60-second pauses | Full | −24.9% | 4 of 4 | −57.2% |
+| Long prompts, 20-second pauses | Full | −11.9% | 4 of 4 | −50.7% |
+
+Longer pauses cost the current engine more, because iOS has more time to compress. After 60 seconds its follow-ups took 0.93 s to the first token at the median and 2.43 s at worst. With the full version they took 0.38 s and 0.88 s. The speed of the replies themselves did not change with short prompts.
+
+**Long prompts.** Preparing the reply weights near the end of the prompt removed a slow first reply pass. On long prompts without the typing request, conversations took 6.3% less time, 3 of 4 pairs ahead. The larger cache now arrived after every long prompt. In three conversations the phone was briefly too short of memory for it, and the check two seconds later succeeded.
+
+**A real shortage.** In one conversation iOS sent a memory warning during the pause. Other work then pinned about 1.1 GiB just as the memory was being prepared. Total pinned memory reached 9.3 GiB, and iOS had ended the test app at 9.76 GiB before. The safeguard returned 508 MiB before the prompt started, and the conversation finished with the same tokens. That pair counts in the table and is the one that the first version lost.
+
+**In the engine.** `Session.prepareReply()` does this for apps. Nothing checks for a shortage while the user types, so the public version adds a limit. It releases the memory 10 seconds after the last call, on a memory warning and before encoding an image. It also leaves the request before the first Send to the app instead of making it while loading. The public version has passed its own tests. It still needs its run on the phone in the final combined check.

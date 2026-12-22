@@ -98,6 +98,9 @@ void iexl3_drop_prompt(IEXL3 *handle);
 void iexl3_cancel(IEXL3 *handle);
 void iexl3_clear_cancel(IEXL3 *handle);
 
+void iexl3_prepare_reply(IEXL3 *handle);
+void iexl3_finish_reply(IEXL3 *handle);
+
 int iexl3_request_cache_reduction(IEXL3 *handle);
 int iexl3_service_cache(IEXL3 *handle, IEXL3Error *error);
 IEXL3Stats iexl3_stats(const IEXL3 *handle);

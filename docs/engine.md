@@ -185,7 +185,7 @@ flowchart LR
     Commit -- "Mismatch / Stop at Row m < 3" --> Replay["Rewind to Post-Row-0 GDN Checkpoint + Replay m Updates via gdn_verify"]
 ```
 
-The [one-layer draft](../Sources/iEXL3Core/Draft.mm) uses 256 prepared experts and shares the target vocabulary head. A file-backed session can map its prepared weights from `.iexl3-draft`. With prediction on, an A20 Pro iPhone can also request residency for the mapped main model and draft together. The request starts after the initial workspace allocation on a first text evaluation of 128 tokens or fewer. It requires the 35B shape, a native head and at least 384 MiB of available process memory. The entire main mapping must fit within 1,536 MiB for 4-bit dense weights or 2,048 MiB for 6-bit dense weights. The draft mapping must fit within 384 MiB. The engine drains and releases the request on completion, cancellation or cache reduction. The driver decides when to make the allocations resident.
+The [one-layer draft](../Sources/iEXL3Core/Draft.mm) uses 256 prepared experts and shares the target vocabulary head. A file-backed session can map its prepared weights from `.iexl3-draft`. With prediction on, an A20 Pro iPhone can also request residency for the mapped main model, the draft and the expert cache. The request is made when `Session.prepareReply()` is called, at the start of a text prompt of 128 tokens or fewer, or three layers before the end of a longer one. It requires the 35B shape, a native head and at least 384 MiB of available process memory. The entire main mapping must fit within 1,536 MiB for 4-bit dense weights or 2,048 MiB for 6-bit dense weights. The draft mapping must fit within 384 MiB. The engine holds the memory until the reply ends or is cancelled, and releases it when the cache shrinks. See [Preparing Memory Before Send](#preparing-memory-before-send). The driver decides when to make the allocations resident.
 
 The [sign sieve](../Shaders/Sieve.metal) stores one sign bit per head weight and one scale per row. Four activation bit planes turn the first draft search into population counts. The sieve ranks pages of 128 rows, then evaluates the selected rows with the original weights. Each page contributes its two highest logits to the confidence estimate. The target still scores the full 248,320-token vocabulary. Pair-only prediction omits the sign index.
 
@@ -218,7 +218,7 @@ Each threshold is inclusive. Stop tokens end drafting and the sequential target 
 
 ## 6. Memory Accounting, Long-Context KV8/KV4 & iOS Jetsam Safety
 
-iOS terminates foreground apps based on **private dirty memory (`phys_footprint`)**, not virtual address space. It can also end an app when the whole phone runs out of pages, even if the app is within its own limit. iEXL3 coordinates seven mechanisms across [`Planning.hpp`](../Sources/iEXL3Core/Planning.hpp), [`Resident.mm`](../Sources/iEXL3Core/Resident.mm), [`KVLayout.h`](../Sources/iEXL3Core/KVLayout.h), and [`Prompt.mm`](../Sources/iEXL3Core/Prompt.mm):
+iOS terminates foreground apps based on **private dirty memory (`phys_footprint`)**, not virtual address space. It can also end an app when the whole phone runs out of pages, even if the app is within its own limit. iEXL3 coordinates eight mechanisms across [`Planning.hpp`](../Sources/iEXL3Core/Planning.hpp), [`Resident.mm`](../Sources/iEXL3Core/Resident.mm), [`KVLayout.h`](../Sources/iEXL3Core/KVLayout.h), and [`Prompt.mm`](../Sources/iEXL3Core/Prompt.mm):
 
 1. **Zero-Footprint Read-Only Clean Mappings (`.iexl3-resident` & `.iexl3-draft`):**
    - When `preparedWeights` (`IEXL3_FILE_WEIGHTS` / `IEXL3_PREPARE=1`) is enabled on a writable model directory, converted dense matrices (`1,384 MiB` at Q4 to `2,222 MiB` at Q8 on Balanced) and draft experts (`~294 MiB`) stream atomically to disk with per-slice SHA-256 digests and shape signatures.
@@ -246,9 +246,17 @@ iOS terminates foreground apps based on **private dirty memory (`phys_footprint`
 
 7. **Conditional Extra Cache on A20 Pro (`MemoryPlan`, `Engine::returnExtraCache`):**
    - iOS sends a critical memory warning once an app uses 80% of its limit, about `4,915` of `6,144 MiB` on the iPhone Duo. A `4,608 MiB` expert cache reaches that during long replies even when the phone has memory to spare. Other processes can also pin pages. iOS ended the test app twice when the phone as a whole ran short.
-   - The banks above `4,096 MiB` are therefore treated as a loan. iEXL3 counts free, file-backed and purgeable pages across the phone. It adds the extra banks only with at least `1,700 MiB` of such room, and otherwise checks again after `30 s`.
+   - The banks above `4,096 MiB` are therefore treated as a loan. iEXL3 counts free, file-backed and purgeable pages across the phone. It adds the extra banks only with at least `1,700 MiB` of such room, and otherwise checks again after `2 s`.
    - After a memory warning, iEXL3 keeps the whole cache if the phone still has `1,200 MiB` of room and the app has `768 MiB` left. Otherwise it releases only the extra banks and does not add them again in that session. A second warning uses the gradual reduction above.
    - Without a warning, falling below `900 MiB` of room also releases the extra banks. They can return after `30 s` if the room does. `Telemetry.returnedCaches` counts these releases. The [Duo memory tests](duo.md#memory-warnings-and-the-larger-cache) cover both responses.
+
+### Preparing Memory Before Send
+
+8. **Held Residency on A20 Pro (`Session.prepareReply`, `Engine::requestMemory`):**
+   - About a second after a reply, Metal lets go of the model’s memory. iOS then compresses part of the idle expert cache, and more of it the longer the user reads. The next prompt has to wait until that memory is unpacked, which took up to `2.1 s` on the iPhone Duo.
+   - Call `Session.prepareReply()` when the user starts typing and again as they type. It asks Metal to bring the weights and the expert cache back in the background and returns at once. Repeated calls only extend the time.
+   - The memory stays resident until the reply ends. Without a Send it is released `10 s` after the last call. A memory warning or an image encode releases it right away.
+   - Apps that never call it still get the request at the start of each prompt, which helps less. The [Duo tests](duo.md#preparing-memory-while-the-user-types) compare both.
 
 ---
 

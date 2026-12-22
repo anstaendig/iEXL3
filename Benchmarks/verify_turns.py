@@ -116,7 +116,7 @@ def check_rill(row, tag, steps, budget, prompt_batch=1024):
     if "residencyRequests" in r or "compactDrafts" in r:
         counts(r, "residencyRequests", "compactDrafts")
         eligible = row["prediction"] and bits in (4, 6) and r.get("nativeHeadBits") == 4
-        check(r["residencyRequests"] <= int(eligible and row["tokens"] <= 128 and r["reusedWeights"]) and
+        check(r["residencyRequests"] <= int(eligible and r["reusedWeights"]) and
               r["compactDrafts"] in (0, r["proposedTokens"] if eligible else 0), "Inconsistent prediction kernels")
     check(r["verifiedPairs"] == row["verified"] and r["acceptedPairs"] == row["accepted"] and
           bool(r["draftBytes"]) == row["prediction"], "Prediction telemetry differs")

@@ -81,6 +81,7 @@ class Engine {
     u64 memoryCeiling=0, extraCapacity=0;
     void expandCache();
     void returnExtraCache();
+    void requestMemory();
     u32 extraBanks=0;
     double growthTime=0;
     u32 attentionRows=0;
@@ -164,6 +165,8 @@ public:
     }
     void stagePrefix(IEXL3Progress progress,void *context);
     void serviceCache();
+    void prepareReply() { if(valid)requestMemory(); }
+    void finishReply() { gpu.releaseMemory(); }
     void shrinkCache(u32 banks);
     void startCacheTrace() {
         require(valid && !stats.position && !triedOpeningReads,"Cache replay requires an empty session");

@@ -150,6 +150,7 @@ public:
     void encode(GPU &gpu,Run p,Buffer x,Buffer output);
     u64 size() const { return u64(capacity)*stride; }
     bool extend(GPU &,u64 target);
+    std::unique_ptr<WeightSet> requestBanks(GPU &) const;
     void startTrace();
     u64 replayMisses(u32 cacheMiB) const;
     u32 slots() const { return capacity; }

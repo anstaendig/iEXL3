@@ -53,6 +53,7 @@ public:
     WeightSet(const WeightSet &)=delete;
     void add(Buffer b);
     bool request();
+    void finish() { loading.reset(); }
 };
 class GPU {
     friend struct BankSet;
@@ -77,7 +78,11 @@ public:
     id<MTLDevice> device;
     std::unique_ptr<Resident> resident;
     bool a20Pro=false;
-    std::unique_ptr<WeightSet> prefillWeights;
+    std::unique_ptr<WeightSet> denseWeights,expertWeights;
+    void releaseMemory() {
+        if(denseWeights)denseWeights->finish();
+        expertWeights.reset();
+    }
     double seconds = 0;
     u64 tensorDispatches = 0;
     IEXL3ExecutionStats executionStats{};

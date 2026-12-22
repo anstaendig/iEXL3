@@ -291,7 +291,7 @@ Engine::Engine(const char *folder,const char *library,IEXL3Options opts,IEXL3Pro
     }
 #endif
     if(opts.flags&IEXL3_MTP)loadDraft(folder,plan.nativeHead);
-    else gpu.prefillWeights.reset();
+    else gpu.denseWeights.reset();
 
     w.allocate(gpu,1,opts.context);
     if((opts.flags&IEXL3_LOOKAHEAD) && opts.forecast_depth) {

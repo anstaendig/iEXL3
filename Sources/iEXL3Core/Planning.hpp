@@ -12,8 +12,8 @@ struct MemoryPlan {
     static constexpr u64 MiB = 1ull<<20;
 
     static constexpr u64 freeReserve=448*MiB, maxStaging=384*MiB;
-    static constexpr u64 growthRoom=1700*MiB, warningRoom=1200*MiB, returnRoom=900*MiB, warningReserve=768*MiB;
-    static constexpr double growthPause=30;
+    static constexpr u64 growthRoom=1700*MiB, warningRoom=1200*MiB, returnRoom=900*MiB, warningReserve=768*MiB, requestReserve=384*MiB;
+    static constexpr double growthPause=30,growthRetry=2;
 
     constexpr u64 cacheBudget(u64 room,u64 surplus=0) const {
         if(options.cache_mib)return std::min(room,options.cache_mib*MiB);

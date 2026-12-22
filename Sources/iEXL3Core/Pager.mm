@@ -297,6 +297,12 @@ void SlotMap::grow(u32 next) {
     for(u32 i=next;i>before;--i)freeSlots.push_back(i-1);
 }
 
+std::unique_ptr<WeightSet> Pager::requestBanks(GPU &gpu) const {
+    auto set=std::make_unique<WeightSet>(gpu.device,banks.count);
+    for(u32 i=0;i<banks.count;++i)set->add(banks.buffers[i]);
+    set->request();
+    return set;
+}
 bool Pager::extend(GPU &gpu,u64 target) {
     const auto fresh=u32(target/stride);
     if(trace || anyActive() || fresh<=capacity || fresh>model.config.layers*model.config.experts ||

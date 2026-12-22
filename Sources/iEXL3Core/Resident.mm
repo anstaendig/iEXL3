@@ -135,7 +135,7 @@ struct Resident::Contents {
 
 Resident::Resident(GPU &gpu,const Checkpoint &checkpoint,const char *folder,const IEXL3Options &opts,u64 space,
                    bool nativeHead,Store kind,bool useShortlist) {
-    auto mainWeights=std::move(gpu.prefillWeights);
+    auto mainWeights=std::move(gpu.denseWeights);
     const char *readyName=kind==Store::draft ? DraftReady : Ready;
     const char *buildingName=kind==Store::draft ? DraftBuilding : Building;
 
@@ -262,7 +262,7 @@ void Resident::finish() {
     auto &s=*store;
     reused=reused && s.valid && s.cursor==s.info.count && mapped+Base==s.info.size;
     if(s.weights && reused)
-        s.gpu.prefillWeights=std::move(s.weights);
+        s.gpu.denseWeights=std::move(s.weights);
     if(s.writing && s.valid && s.info.count) {
         s.info.sign();
         if(writeAll(s.fd,&s.info,sizeof(s.info),0) && fsync(s.fd)==0 &&

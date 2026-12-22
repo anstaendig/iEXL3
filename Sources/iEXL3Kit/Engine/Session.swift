@@ -340,6 +340,8 @@ final class Native: @unchecked Sendable {
     }
     func cancel() { iexl3_cancel(pointer) }
     func clearCancel() { iexl3_clear_cancel(pointer) }
+    func prepareReply() { iexl3_prepare_reply(pointer) }
+    func finishReply() { iexl3_finish_reply(pointer) }
     func requestCacheReduction() -> Bool { iexl3_request_cache_reduction(pointer) == 0 }
     func serviceCache() throws {
         var e = IEXL3Error()
@@ -501,6 +503,8 @@ public actor Session {
     private var toolStream: ToolCallStream?
     private var outstanding = [ToolCall]()
     private var inUse = false
+    private var heldMemory: Task<Void, Never>?
+    private static let holdLimit = Duration.seconds(10)
 
     public init(directory: URL, library: URL? = nil, settings: Settings = Settings(), predictorAvailable: Bool = false,
                 cacheLastPrompt: Bool = false,
@@ -520,6 +524,18 @@ public actor Session {
         bundle.url(forResource: "iEXL3", withExtension: "metallib")
             ?? bundle.url(forResource: "default", withExtension: "metallib")
     }
+    public func prepareReply() {
+        guard !inUse else { return }
+        core.prepareReply()
+        heldMemory?.cancel()
+        heldMemory = Task { [weak self] in
+            try? await Task.sleep(for: Self.holdLimit)
+            if !Task.isCancelled { await self?.releaseMemory() }
+        }
+    }
+    private func releaseMemory() {
+        if !inUse { core.finishReply() }
+    }
     func prepareFirstTurn() {
         if !inUse && !Task.isCancelled { core.stagePrefix() }
     }
@@ -534,6 +550,7 @@ public actor Session {
 
     private func serviceCache() throws {
         defer { savedInput = nil }
+        releaseMemory()
         try core.serviceCache()
     }
     public static func testGPU(library: URL? = nil) throws {
@@ -692,6 +709,7 @@ public actor Session {
         defer { inUse = false }
         let engine = core
         engine.clearCancel()
+        engine.finishReply()
         let prepared = try ImagePreprocessor.prepare(imageData, maxPixels: maxPixels)
         return try await withTaskCancellationHandler(operation: {
             do {
@@ -750,6 +768,8 @@ public actor Session {
         defer { inUse = false }
         let engine = core
         engine.clearCancel()
+        heldMemory?.cancel()
+        defer { engine.finishReply() }
         return try await withTaskCancellationHandler(operation: {
             try generate(text, results: results, images: images, onReasoning: onReasoning,
                          shouldStop: shouldStop, onProgress: onProgress, onToolCall: onToolCall, onText: onText)

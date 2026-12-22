@@ -254,7 +254,8 @@ void Engine::serviceCache() {
     shrinkCache(drop);
 }
 void Engine::shrinkCache(u32 banks) {
-    gpu.prefillWeights.reset();
+    gpu.releaseMemory();
+    gpu.denseWeights.reset();
     memoryPressure=true;
     dropPrompt();
     extraBanks=0;
@@ -365,6 +366,8 @@ u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,
     for(u32 i=0;i<gpu.config.layers;i++)for(u32 part=0;part<count;part++) @autoreleasepool {
         if(i==2 && !part)tiles.finishLexical();
         tiles.bind(part);
+        if(!part && i+3==gpu.config.layers && !vision && observer.total>128*gpu.config.layers &&
+           observer.done+rows*gpu.config.layers==observer.total)requestMemory();
         auto &current=commands[part&1];
         const u32 offset=part*step;
         const u32 n=std::min(step,rows-offset);
@@ -458,10 +461,6 @@ void Engine::eval(const u32 *ids,size_t n,float *out,size_t count,bool all,IEXL3
     for(size_t i=0;i<n;++i)require(ids[i]<gpu.config.vocab,"Invalid input token ID");
     const double t0=timeNow(),oldGpu=gpu.seconds;
     valid=false;
-    struct Release {
-        std::unique_ptr<WeightSet> &weights;
-        ~Release() { weights.reset(); }
-    } release{gpu.prefillWeights};
     Observer observer{progress,context,u32(n)*gpu.config.layers};
     observer.receive=receive;
     observer.report(0);
@@ -484,8 +483,7 @@ void Engine::eval(const u32 *ids,size_t n,float *out,size_t count,bool all,IEXL3
         if(draft && draft->inputs.length<size_t(nextCap)*gpu.config.hidden*4)
             draft->inputs=gpu.buffer(size_t(nextCap)*gpu.config.hidden*4);
     }
-    if(gpu.prefillWeights && n<=128 && !vision && iexl3_available_memory()>=(384ull<<20))
-        gpu.executionStats.residency_requests+=gpu.prefillWeights->request();
+    if(n>IEXL3_MAX_BLOCK && n<=128 && !vision)requestMemory();
     for(u32 start=0;start<n;) @autoreleasepool {
         const u32 remaining=u32(n)-start;
         u32 length=std::min(step,remaining);
@@ -594,7 +592,14 @@ u32 Engine::verifyBlock(const u32 *ids,u32 n,u32 ready,float temp,float topP,u32
     }
 }
 
+void Engine::requestMemory() {
+    if(!gpu.denseWeights || gpu.expertWeights || iexl3_available_memory()<MemoryPlan::requestReserve)return;
+    gpu.executionStats.residency_requests+=gpu.denseWeights->request();
+    gpu.expertWeights=pager->requestBanks(gpu);
+}
+
 void Engine::returnExtraCache() {
+    gpu.expertWeights.reset();
     extraCapacity=gpu.executionStats.cache_budget_bytes;
     pager->shrink(std::exchange(extraBanks,0));
     growthTime=timeNow()+MemoryPlan::growthPause;
@@ -606,7 +611,7 @@ void Engine::returnExtraCache() {
 void Engine::expandCache() {
     if(timeNow()<growthTime)return;
     if(deviceRoom()<MemoryPlan::growthRoom) {
-        growthTime=timeNow()+MemoryPlan::growthPause;
+        growthTime=timeNow()+MemoryPlan::growthRetry;
         return;
     }
     const auto target=std::exchange(extraCapacity,0);
@@ -784,6 +789,8 @@ int iexl3_stage_prefix(IEXL3 *h,IEXL3Progress progress,void *ctx,IEXL3Error *err
 }
 void iexl3_cancel(IEXL3 *h) { if(h)h->engine->cancelled.store(true); }
 void iexl3_clear_cancel(IEXL3 *h) { if(h)h->engine->cancelled.store(false); }
+void iexl3_prepare_reply(IEXL3 *h) { if(h)h->engine->prepareReply(); }
+void iexl3_finish_reply(IEXL3 *h) { if(h)h->engine->finishReply(); }
 int iexl3_request_cache_reduction(IEXL3 *h) {
     if(!h || !h->engine->requestCacheReduction())return 1;
     return 0;
