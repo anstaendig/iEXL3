@@ -3106,3 +3106,20 @@ Longer pauses cost the current engine more, because iOS has more time to compres
 **A real shortage.** In one conversation iOS sent a memory warning during the pause. Other work then pinned about 1.1 GiB just as the memory was being prepared. Total pinned memory reached 9.3 GiB, and iOS had ended the test app at 9.76 GiB before. The safeguard returned 508 MiB before the prompt started, and the conversation finished with the same tokens. That pair counts in the table and is the one that the first version lost.
 
 **In the engine.** `Session.prepareReply()` does this for apps. Nothing checks for a shortage while the user types, so the public version adds a limit. It releases the memory 10 seconds after the last call, on a memory warning and before encoding an image. It also leaves the request before the first Send to the app instead of making it while loading. The public version has passed its own tests. It still needs its run on the phone in the final combined check.
+
+### The gap between two draft steps
+
+The engine drafts up to three tokens before each pass. After every draft step the CPU reads the winner and starts the next step. Running the steps as one chain on the GPU would remove that round trip.
+
+This uses four replies recorded on the iPhone Duo on December 21, two with code and two with writing. They hold 208 draft steps. Of those, 82 followed another step in the same pass, so only their gaps could disappear.
+
+| Reply | Steps that follow another | Median gap | All gaps | Share of reply time |
+| --- | ---: | ---: | ---: | ---: |
+| Code, first recording | 26 | 0.32 ms | 8.4 ms | 0.53% |
+| Code, second recording | 26 | 0.30 ms | 7.6 ms | 0.48% |
+| Writing, first recording | 15 | 0.38 ms | 6.6 ms | 0.33% |
+| Writing, second recording | 15 | 0.37 ms | 7.0 ms | 0.37% |
+
+The recordings are older than [polling](#shorter-handoffs-between-the-gpu-and-cpu), which has shortened these round trips since. The real saving would be smaller still. Each step also needs its token’s lexical rows from flash, which a chain on the GPU could not read. The idea is dropped.
+
+The same recordings had the GPU idle for 9–13% of reply time outside of expert reads. That is too much to drop the idea of submitting a whole pass at once. A build that measures what is left in the current engine is ready for the phone.
