@@ -20,10 +20,10 @@ public final class SessionPreparation {
     private let slot: OpeningSlot<Configuration, Session>
 
     public init(library: URL? = nil, preloadExperts: Bool = false) {
-        let read: OpeningSlot<Configuration, Session>.IdleWork = { session in
-            await session.prepareFirstTurn()
-        }
-        slot = OpeningSlot(whileIdle: preloadExperts ? read : nil) { request, progress in
+        slot = OpeningSlot(whileIdle: { session in
+            await session.prepareReply()
+            if preloadExperts { await session.prepareFirstTurn() }
+        }) { request, progress in
             try Session(directory: request.directory, library: library, settings: request.settings,
                         predictorAvailable: request.predictor, cacheLastPrompt: true,
                         progress: progress)
@@ -38,6 +38,10 @@ public final class SessionPreparation {
 
     public func open(directory: URL, settings: Settings, predictorAvailable: Bool) async throws -> Session {
         try await slot.take(Configuration(directory: directory, settings: settings, predictor: predictorAvailable))
+    }
+
+    public func prepareReply() {
+        slot.whenReady { await $0.prepareReply() }
     }
 
     func waitForPreload() async { await slot.waitForPreload() }
@@ -131,6 +135,11 @@ final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
         try Task.checkCancellation()
         guard current?.id == job.id else { throw CancellationError() }
         return value
+    }
+
+    func whenReady(_ work: @escaping IdleWork) {
+        guard state == .ready, let job = current, !job.claimed else { return }
+        Task { if let value = try? await job.loader.value { await work(value) } }
     }
 
     func waitForPreload() async { await current?.warming?.value }

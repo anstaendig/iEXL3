@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Memory between messages on A20 Pro:** iEXL3 keeps the weights and expert cache resident until the reply ends and requests them again for each prompt. A cache growth held back by low memory is retried after 2 s instead of 30.
 
 ### Added
-- **`Session.prepareReply()`:** Brings the model’s memory back while the user types, so the next prompt does not wait for iOS to unpack it. In twelve matched four-reply conversations on the physical iPhone Duo, all twelve finished sooner with identical tokens. They took 8.6% less time with 20-second pauses and 24.9% less with 60-second pauses. The request ends by itself after 10 s without a Send.
+- **`Session.prepareReply()`:** Brings the model’s memory back while the user types, so the next prompt does not wait for iOS to unpack it. In twelve matched four-reply conversations on the physical iPhone Duo, all twelve finished sooner with identical tokens. They took 8.6% less time with 20-second pauses and 24.9% less with 60-second pauses. The request ends by itself after 10 s without a Send. `SessionPreparation` makes the same request once the model has loaded.
 
 ## [0.0.2] - 2026-12-21
 

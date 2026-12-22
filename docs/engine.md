@@ -254,7 +254,7 @@ iOS terminates foreground apps based on **private dirty memory (`phys_footprint`
 
 8. **Held Residency on A20 Pro (`Session.prepareReply`, `Engine::requestMemory`):**
    - About a second after a reply, Metal lets go of the model’s memory. iOS then compresses part of the idle expert cache, and more of it the longer the user reads. The next prompt has to wait until that memory is unpacked, which took up to `2.1 s` on the iPhone Duo.
-   - Call `Session.prepareReply()` when the user starts typing and again as they type. It asks Metal to bring the weights and the expert cache back in the background and returns at once. Repeated calls only extend the time.
+   - Call `Session.prepareReply()` when the user starts typing and again as they type. It asks Metal to bring the weights and the expert cache back in the background and returns at once. Repeated calls only extend the time. `SessionPreparation` makes the first request itself once the session has loaded, and its own `prepareReply()` extends that while the user types the first message.
    - The memory stays resident until the reply ends. Without a Send it is released `10 s` after the last call. A memory warning or an image encode releases it right away.
    - Apps that never call it still get the request at the start of each prompt, which helps less. The [Duo tests](duo.md#preparing-memory-while-the-user-types) compare both.
 

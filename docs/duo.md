@@ -3105,7 +3105,7 @@ Longer pauses cost the current engine more, because iOS has more time to compres
 
 **A real shortage.** In one conversation iOS sent a memory warning during the pause. Other work then pinned about 1.1 GiB just as the memory was being prepared. Total pinned memory reached 9.3 GiB, and iOS had ended the test app at 9.76 GiB before. The safeguard returned 508 MiB before the prompt started, and the conversation finished with the same tokens. That pair counts in the table and is the one that the first version lost.
 
-**In the engine.** `Session.prepareReply()` does this for apps. Nothing checks for a shortage while the user types, so the public version adds a limit. It releases the memory 10 seconds after the last call, on a memory warning and before encoding an image. It also leaves the request before the first Send to the app instead of making it while loading. The public version has passed its own tests. It still needs its run on the phone in the final combined check.
+**In the engine.** `Session.prepareReply()` does this for apps. Nothing checks for a shortage while the user types, so the public version adds a limit. It releases the memory 10 seconds after the last call, on a memory warning and before encoding an image. For the first message, `SessionPreparation` makes the request as soon as the model has loaded. The public version has passed its own tests. It still needs its run on the phone in the final combined check.
 
 ### The gap between two draft steps
 
