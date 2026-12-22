@@ -2956,3 +2956,21 @@ The extra cache is worth having. The table compares each size with 4,096 MiB acr
 | 4,608 MiB | −6.1% | 11 of 12 | −9.9% | 12 of 12 | 18% |
 
 The next test keeps the larger cache and gives the extra part back when the phone runs short.
+
+### Memory warnings and the larger cache
+
+Raw records: [duo-a20-dec22-memory-warnings.json](../Benchmarks/results/duo-a20-dec22-memory-warnings.json).
+
+The growth test measured a lab app that ignores memory warnings. Rill answers each one by dropping a quarter of its expert cache. These runs answer warnings the way Rill does and compare three setups with the same conversations.
+
+| Setup | Whole conversation | Pairs ahead | Follow-ups | Pairs ahead | Writing | Code |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed 4,096 MiB | reference | | reference | | reference | reference |
+| Grow to 4,608 MiB, drop a quarter at the warning | −3.2% | 6 of 10 | −6.9% | 8 of 10 | +1.6% | −7.9% |
+| Grow to 4,608 MiB, keep it while the phone has room | −5.2% | 10 of 10 | −9.3% | 10 of 10 | −2.0% | −8.3% |
+
+The warning arrives at 4,915 MiB, which is 80% of the app’s limit on this phone. Writing conversations cross that line in the last follow-up. The code conversations here never cross it. The phone still had 1.3–1.8 GiB free or reclaimable at each timed warning.
+
+The new policy checks the whole phone. It keeps the cache at a warning when the phone has at least 1,200 MiB of room and the app has at least 768 MiB left. Otherwise it returns only the extra 512 MiB. Between steps it also returns the extra part when room falls below 900 MiB. It grows again after a pause once room is back above 1,700 MiB.
+
+The checks forced a shrink during a reply and a second growth. Every token, seed and score matched the serial engine. Without a shortage, the policy changed the median conversation by 0.04% across six pairs and read the same experts.
