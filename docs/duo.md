@@ -3174,3 +3174,35 @@ At 0.35 ms per expert, 3,800 early reads could save 0.4–0.7 s before the first
 The first word needs only the last row and the vocabulary projection, which took 6–10 ms in most runs.
 
 **Compression.** We compressed every 40th expert, 256 in total, with LZ4, LZFSE, zlib, LZMA and LZBitmap. The results were 99.9–100.9% of the original size.
+
+### Builds prepared while the Duo was away
+
+Nothing in this section ran on the Duo. The Mac checks compare results only and say nothing about speed on the phone.
+
+**Second chip probe.** Each section answers one question that an idea in the [list](duo-experiments.md#follow-up-ideas-by-family) depends on.
+
+| Section | Question | Decides |
+| --- | --- | --- |
+| Tiles | How fast are the Neural Accelerators with half, full, 8-bit and mixed inputs, with 8 to 32 rows, and with one or four SIMD groups? | Half-precision inputs |
+| Experts | How long does one EXL3 expert take with 8 to 64 rows on the accelerators and with the current matrix kernel? | Small expert groups on the accelerators |
+| Rows | Does a row change when other rows in its group change? | Whether grouping can stay exact |
+| Dense | Is it faster to unpack six-bit weights straight into the matrix unit? | Direct unpacking |
+| Reply | How fast are six-bit and EXL3 weights read with one to four rows? | Dense weights in EXL3 form |
+| Chain | How much data can one command leave in the GPU cache for the next? | Strips that fit the cache |
+| Processor | What happens to the CPU matrix unit and the GPU when both work? | Sharing expert work with the CPU |
+| Overlap | How long do dense and expert work take one after the other and side by side? | The shared expert beside the cached ones |
+| Filler | How soon does the GPU start after a signal if filler ran before it? | Filler only on layers that miss |
+| Unpack | How fast do one, two, four and six threads bring back a compressed cache? | Unpacking on several cores |
+
+The eleventh section records where the matrix unit keeps each value.
+
+**Four ideas in one build.** Each has its own switch, so the Duo can compare them alone and together against the current engine in the same app.
+
+| Version | Change |
+| --- | --- |
+| Tail | The last layer computes experts only for the last prompt token |
+| Beside | The shared expert runs as a separate command |
+| Wide, every | Forecast reads start together with needed reads in passes of three or more rows, or in every pass |
+| Fill, learned | 3,200 or 3,800 experts load before the first Send |
+
+The Mac does not run the A20 Pro’s own prompt kernels, so each version still has to match the serial reference on the Duo before it is timed.
