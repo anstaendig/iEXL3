@@ -3043,3 +3043,22 @@ Three of the four versions release their request after the first reply step. Met
 Most conversations with pauses also had one start that was 0.2–0.4 s slower than the others. It appeared in every setup, at different messages. Time spent reading and on the GPU was the same as in normal starts. The next build adds time markers to find it.
 
 The next build holds the memory until the reply ends and leaves the added banks out of the running request.
+
+### Reading the last token during the first layer
+
+Raw records: [duo-a20-dec22-late-inputs.json](../Benchmarks/results/duo-a20-dec22-late-inputs.json).
+
+Every reply pass starts with inputs for its tokens. Each token needs its embedding and 16 lexical rows, which are separate small reads from flash. Drafting already hides these reads for every token except the last one, because that token is only known when drafting ends. Without drafting, nothing hides them. Traces showed the GPU idle for about 1.4 ms at that point in every pass.
+
+The model first uses the lexical rows in its second layer. The change loads the embedding, starts the first layer and reads the rows on another thread. The second layer waits until they arrive. A separate change splits the 16 reads across four threads.
+
+| Change | After the first token, median | Pairs ahead | Whole conversation, median | Pairs ahead |
+| --- | ---: | ---: | ---: | ---: |
+| Read during the first layer | −1.1% | 4 of 4 | −2.0% | 2 of 4 |
+| Four threads | −0.7% | 3 of 4 | −1.2% | 2 of 4 |
+| Both | −1.8% | 4 of 4 | −3.0% | 4 of 4 |
+| Both, without drafting | −3.3% | 4 of 4 | −3.3% | 4 of 4 |
+
+The change does not touch the first prompt, but its time varied by up to 0.3 s between runs. That adds to the whole-conversation figures here, so the time after the first token is the fairer measure.
+
+Ten checks matched 2,080 serial target draws, seeds and scores. The engine now includes both parts. The combined check on the Duo still has to cover that version.

@@ -145,7 +145,7 @@ void Engine::predict(u32 layer,u32 batch) {
     gpu.launch("forecast_routes",grid(batch),256,w.router,Binding{w.guesses,offset},
                ForecastIndex{layer,forecastRows},forecastHistory,forecastPending);
 }
-void Engine::pipelined(const Run &p) {
+void Engine::pipelined(const Run &p,LateRow *late) {
 
     route(0,p);
     Command previous=nil, predPrev=nil;
@@ -188,6 +188,7 @@ void Engine::pipelined(const Run &p) {
             gpu.wait(producer);
             if(cancelled.load())throw std::runtime_error("Generation cancelled");
             pager->prepare(i,static_cast<const Route *>(w.routes.contents),p.batch,{},nullptr,true);
+            if(late && !i)late->finish();
             gpu.open(ticket);
             if(pred && gpu.ready(pred)) {
                 gpu.wait(pred);
@@ -275,7 +276,7 @@ void Engine::embed(const u32 *ids,u32 offset,u32 n,u32 ready) {
     auto embed=[&](size_t i){
         const size_t j=offset+i;
         source.embeddings(ids[j],j ? ids[j-1] : prev,j>1 ? ids[j-2] : (j ? prev : prev2),
-                          streams+i*gpu.config.hc(),lex+i*gpu.config.pleWidth);
+                          streams+i*gpu.config.hc(),lex+i*gpu.config.pleWidth,n<=IEXL3_MAX_BLOCK ? LateRow::lanes : 1);
         if(vision)vision->inject(stats.position+u32(j),streams+i*gpu.config.hc());
         if(tapped)std::copy_n(streams+i*gpu.config.hc(),gpu.config.hidden,tapped+i*gpu.config.hidden);
     };
@@ -294,6 +295,20 @@ void Engine::embed(const u32 *ids,u32 offset,u32 n,u32 ready) {
         dispatch_apply(n-ready,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*fn)(i+ready); });
         if(failure)std::rethrow_exception(failure);
     }
+}
+void Engine::startRow(const u32 *ids,u32 row,LateRow &late) {
+    const u32 hidden=gpu.config.hidden;
+    auto *stream=static_cast<float *>(w.streams.contents)+size_t(row)*gpu.config.hc();
+    source.tokenEmbedding(ids[row],stream);
+    for(u32 s=1;s<Streams;++s)std::copy_n(stream,hidden,stream+s*hidden);
+    if(draft)std::copy_n(stream,hidden,static_cast<float *>(draft->inputs.contents)+size_t(row)*hidden);
+    const u32 id=ids[row],last=row ? ids[row-1] : prev,older=row>1 ? ids[row-2] : (row ? prev : prev2);
+    auto *out=static_cast<float *>(w.ple.contents)+size_t(row)*gpu.config.pleWidth;
+    auto *target=&late;
+    dispatch_group_async(late.group,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        try { source.lexicalRows(id,last,older,out,LateRow::lanes); }
+        catch(...) { target->failure=std::current_exception(); }
+    });
 }
 void Engine::finishTile(const u32 *ids,u32 n,float *out,bool all,bool last,const Observer &observer) {
     if(all || last) {
@@ -319,9 +334,12 @@ u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,
     if(rows<=IEXL3_MAX_BLOCK && (options.flags & (IEXL3_PIPELINE|IEXL3_LOOKAHEAD))) {
         Run p{rows,stats.position,options.context};
         p.saveFirst=verifying ? rows-1 : 0;
-        embed(ids,0,rows,ready);
+        LateRow late;
+        const bool split=!vision && ready+1==rows;
+        embed(ids,0,split ? ready : rows,ready);
+        if(split)startRow(ids,ready,late);
         gpu.begin();
-        pipelined(p);
+        pipelined(p,split ? &late : nullptr);
         finishTile(ids,rows,out,all,observer.done+rows*gpu.config.layers==observer.total,observer);
         return rows;
     }

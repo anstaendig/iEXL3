@@ -4,7 +4,9 @@
 #include "ShardHeader.hpp"
 #include "include/iEXL3.h"
 #include <cerrno>
+#include <dispatch/dispatch.h>
 #include <fcntl.h>
+#include <mutex>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -447,21 +449,37 @@ void Checkpoint::tokenEmbedding(u32 id,float *x) const {
         for (u32 i = 0; i < 256; ++i) v[i] *= signs[g*256+i];
     }
 }
-void Checkpoint::embeddings(u32 id, u32 prev, u32 prev2, float *x, float *ple) const {
+void Checkpoint::embeddings(u32 id, u32 prev, u32 prev2, float *x, float *ple, u32 lanes) const {
     tokenEmbedding(id,x);
     for (u32 s = 1; s < Streams; ++s) std::copy_n(x, config.hidden, x+s*config.hidden);
-    lexicalRows(id,prev,prev2,ple);
+    lexicalRows(id,prev,prev2,ple,lanes);
 }
-void Checkpoint::lexicalRows(u32 id,u32 prev,u32 prev2,float *ple) const {
-    uint16_t src[65];
+void Checkpoint::lexicalRows(u32 id,u32 prev,u32 prev2,float *ple,u32 lanes) const {
     const auto rows = hashes.rows(id, prev, prev2);
-    for (u32 h = 0; h < 16; ++h) {
+    const auto load=[&](u32 h) {
+        uint16_t src[65];
         const auto &t = ngrams[rows[h]/1250028];
         const auto bytes=packedTable ? ng4::Output : ng4::Input;
         t.file->read(src,t.offset + (rows[h]%1250028)*bytes,bytes);
         if(packedTable)ng4::expand(reinterpret_cast<const uint8_t *>(src),ple+h*Head);
         else ring<Head>(src,8,ple+h*Head);
         for (u32 j = h*Head; j < (h+1)*Head; ++j) ple[j] += bias[j];
+    };
+    if(lanes<2) {
+        for(u32 h=0;h<16;++h)load(h);
+        return;
     }
+    std::exception_ptr failure;
+    std::mutex guard;
+    const auto readLane=[&](u32 lane) {
+        try { for(u32 h=lane;h<16;h+=lanes)load(h); }
+        catch(...) {
+            std::lock_guard lock(guard);
+            if(!failure)failure=std::current_exception();
+        }
+    };
+    const auto *run=&readLane;
+    dispatch_apply(lanes,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t lane) { (*run)(u32(lane)); });
+    if(failure)std::rethrow_exception(failure);
 }
 }

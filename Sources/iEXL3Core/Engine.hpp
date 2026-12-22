@@ -129,7 +129,18 @@ class Engine {
     void shared(const Layer &layer,u32 batch);
     void route(u32 layer,const Run &p,bool record=false);
     void combine(const Run &p,bool projected=false);
-    void pipelined(const Run &p);
+    struct LateRow {
+        static constexpr u32 lanes=4;
+        dispatch_group_t group=dispatch_group_create();
+        std::exception_ptr failure;
+        void finish() {
+            dispatch_group_wait(group,DISPATCH_TIME_FOREVER);
+            if(failure)std::rethrow_exception(std::exchange(failure,nullptr));
+        }
+        ~LateRow() { dispatch_group_wait(group,DISPATCH_TIME_FOREVER); }
+    };
+    void startRow(const u32 *ids,u32 row,LateRow &late);
+    void pipelined(const Run &p,LateRow *late=nullptr);
     struct Observer {
         IEXL3Progress callback;
         void *context;

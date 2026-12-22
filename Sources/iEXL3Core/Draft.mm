@@ -236,7 +236,7 @@ u32 Engine::shortlist(float *margin,float *confidence,const DraftLookup *input) 
         try {
             require(!cancelled.load(),"Generation cancelled");
             auto *out=static_cast<float *>(w.ple.contents)+input->row*gpu.config.pleWidth;
-            source.lexicalRows(input->id,input->last,input->older,out);
+            source.lexicalRows(input->id,input->last,input->older,out,LateRow::lanes);
         } catch(...) {
             [command waitUntilCompleted];
             throw;

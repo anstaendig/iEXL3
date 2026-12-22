@@ -69,8 +69,8 @@ public:
     void tokenEmbedding(u32 id,float *out) const;
     void bypassFileCache() const;
     void alignExperts(bool realign=false);
-    void lexicalRows(u32 id,u32 prev,u32 prev2,float *ple) const;
-    void embeddings(u32 id, u32 prev, u32 prev2, float *x, float *ple) const;
+    void lexicalRows(u32 id,u32 prev,u32 prev2,float *ple,u32 lanes=1) const;
+    void embeddings(u32 id, u32 prev, u32 prev2, float *x, float *ple, u32 lanes=1) const;
 };
 inline std::string layer(u32 i) { return "model.language_model.layers." + std::to_string(i) + "."; }
 }

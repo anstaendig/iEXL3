@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Expert cache on A20 Pro:** The automatic 35B profile with six-bit dense weights and `8192` context grows the expert cache from `4096` to as much as `4608 MiB` after the first token. Six matched four-reply conversations on the physical iPhone Duo finished 6.15% sooner with identical tokens.
 - **GPU and CPU handoff on A20 Pro:** The CPU polls a shared event for finished commands, and the next layer is submitted before its expert reads finish. Eight matched conversations on the physical iPhone Duo all finished sooner, by about 3%, with identical tokens.
 - **Memory warnings on A20 Pro:** The cache above `4096 MiB` now depends on free memory across the whole phone. iEXL3 keeps it at a memory warning while the phone has room and otherwise returns only that part. In ten matched conversations on the physical iPhone Duo this took 5.2% less time than a fixed `4096 MiB` cache, faster in all ten. `Telemetry.returnedCaches` counts each return.
+- **Input reads during replies:** The lexical rows of the last token in each pass load while the first layer runs, on four threads. Four matched conversations on the physical iPhone Duo all finished sooner. Replies took 1.8% less time after the first token, with identical tokens.
 
 ## [0.0.2] - 2026-12-21
 
