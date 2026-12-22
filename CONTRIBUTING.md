@@ -1,6 +1,6 @@
 # Contributing to iEXL3
 
-Before making changes, read [`AGENTS.md`](AGENTS.md) for repository boundaries, the sibling `RillApp` compatibility contract, and core invariants.
+Before making changes, read [`AGENTS.md`](AGENTS.md) for repository boundaries, the `RillApp` release contract, and core invariants.
 
 ## Setup
 

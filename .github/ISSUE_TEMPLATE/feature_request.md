@@ -14,4 +14,4 @@ Describe the API, CLI, kernel, or runtime change you have in mind.
 ### Constraints Check
 - [ ] Preserves zero external runtime dependencies
 - [ ] Preserves exact 4-row MTP numerical parity vs. 1-row serial decode
-- [ ] Preserves sibling `RillApp` public API contracts (`iEXL3Kit` / `Shaders/` / `Accelerators/`)
+- [ ] Preserves the `RillApp` release contract (`iEXL3Kit` public APIs, release archives and installer sources)

@@ -21,13 +21,13 @@ Dependencies flow strictly bottom-up; never invert layer imports:
    - `Tools/`: `verify.sh`, `verify-pr.sh`, `check-comments.py`, `metal.sh`, `core-test.sh`, `build-lab.sh`, `build-lab-libs.sh`, `prepare-lab.py`, `checkpoints.py`, `catalog.py`, `pack-ng4.cpp` (standalone fallback for `RillApp` installer; Mac CLI uses `iexl3 --pack-ng4`), `prepare-phone.py`, `install_phone.py`, `verify-bundle.sh`.
    - `Tests/`: `CoreTests/main.mm`, `iEXL3KitTests/` (smoke suite + `Fixtures/tokenizer-vectors.json`), `iEXL3CLITests/ServerTests.swift`.
 
-## Sibling `RillApp` Compatibility Contract
+## `RillApp` Release Contract
 
-`RillApp` (`../RillApp`) builds directly against a sibling `iEXL3` checkout. Keep these contracts unbroken:
+[`RillApp`](https://github.com/anstaendig/RillApp) is standalone. It pins an exact `iEXL3` release through SwiftPM and downloads that release's prebuilt shaders, so changes here reach it only when it moves to a new release. Keep these contracts unbroken between releases, and call out any intended break in `CHANGELOG.md`:
 
-- **Shader & shared header paths:** Keep `Shaders/`, `Accelerators/`, and `Sources/iEXL3Core/{BankCount.h,ColumnBatch.h,KVLayout.h}` at their exact paths (`RillApp` compiles `../iEXL3/Shaders` directly).
 - **`iEXL3Kit` public APIs:** Preserve public types and signatures used by `RillApp`: `Session`, `Settings`, `Sampling`, `Reply`, `ReplyProgress`, `Telemetry`, `MemoryEstimate`, `Turn`, `Reasoning`, `ToolDefinition`, `ToolCall`, `ToolResult`, `ToolRound`, `JSONValue`, `ResponseFormat`, `JSONSchema`, `Conversation`, `ChatHistory`, `TextAttachment`, `AnswerBlock`, `AnswerStream`, `CodeStyle`, `SessionPreparation`, `DeviceBenchmark`, `Measurement`, `Quality`, `Model`, `ModelLibrary`, `ModelFile`, `SmallTable`, `VisionInput`, `IEXL3Failure`.
-- **Fixtures & device scripts:** Keep `Tests/iEXL3KitTests/Fixtures/tokenizer-vectors.json` and `Tools/{install_phone.py,pack-ng4.cpp,verify-bundle.sh}` functional.
+- **Release archives:** Keep the names and layout produced by `.github/workflows/release.yml`: `iEXL3-<tag>-ios-shaders.tar.gz` (`iphoneos/` and `iphonesimulator/`, each with `iEXL3.metallib` and `IEXL3Tensor.metallib`, plus `LICENSE`, `NOTICE` and `SHA256SUMS.txt`) and `iEXL3-<tag>-macos-arm64.tar.gz`. `RillApp` checks both before use.
+- **Installer sources:** `RillApp` copies `Package.swift`, `Tools/pack-ng4.cpp` and the `iEXL3Core` and `iEXL3Kit` targets from the SwiftPM checkout. Keep `iEXL3Kit` limited to those two targets with no package dependencies, and its resources limited to `.json` and `.xcprivacy` files.
 
 ## Hard Invariants
 

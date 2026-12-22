@@ -118,7 +118,7 @@ python3 Tools/checkpoints.py exl2.65 ./models/exl2.65 --prediction
 - [A20 Pro Architecture Notes](docs/duo.md) — Deep-dive experiment writeups, physical A20 Pro memory limits, cache sweeps, TensorOps prefill, and iOS optimization findings
 - [A20 Pro Benchmarks & `iEXL3Lab` Guide](docs/benchmarks.md) — Verified physical iPhone Duo results, offline archive verifiers, and `iEXL3Lab` reproduction steps
 - [Technical Reference](docs/reference.md) — Profiles, `IEXL3_*` env vars, OpenAI server contract, tools/vision/structured/config APIs, and backlog
-- [Agent Instructions](AGENTS.md) — Layer boundaries, sibling app contract, strict invariants, and verification commands
+- [Agent Instructions](AGENTS.md) — Layer boundaries, `RillApp` release contract, strict invariants, and verification commands
 - [Contributing Guide](CONTRIBUTING.md) — Git hook setup, zero-comments policy, and PR checklist
 - [Changelog](CHANGELOG.md) — Release history and highlights
 - [Security Policy](SECURITY.md) — `--serve` threat model, defences, and vulnerability reporting
