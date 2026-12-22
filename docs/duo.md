@@ -3062,3 +3062,23 @@ The model first uses the lexical rows in its second layer. The change loads the 
 The change does not touch the first prompt, but its time varied by up to 0.3 s between runs. That adds to the whole-conversation figures here, so the time after the first token is the fairer measure.
 
 Ten checks matched 2,080 serial target draws, seeds and scores. The engine now includes both parts. The combined check on the Duo still has to cover that version.
+
+### Holding model memory until the reply ends
+
+Raw records: [duo-a20-dec22-ready-replies.json](../Benchmarks/results/duo-a20-dec22-ready-replies.json).
+
+The [previous test](#keeping-model-memory-ready) released its requests after the first reply step, and replies got slower. These versions hold the memory until the reply ends. Every version ran on the current engine with polling, early submission and the larger cache.
+
+| Requested | 20-second pauses | Pairs ahead | No pauses | Pairs ahead | Long prompts | Pairs ahead |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| With each message | −4.8% | 2 of 4 | +0.2% | 2 of 4 | −0.2% | 3 of 4 |
+| Also before the first Send and near the end of a long prompt | −8.5% | 4 of 4 | −3.1% | 4 of 4 | −3.8% | 3 of 4 |
+| Same, weights only | −4.4% | 3 of 4 | +1.0% | 1 of 4 | −2.4% | 3 of 4 |
+
+These are medians for whole conversations. Holding the memory removed the slowdown. The replies themselves took the same time as before, within 0.6% at the median for short prompts. Without any pause, follow-ups started 10–25 ms later because the memory was released and requested again at once.
+
+**Why some starts are slow.** The build recorded the phone’s memory 20 times a second. About a second after a reply, Metal releases the model’s memory and pinned memory falls from about 8.5 to 1.7 GiB. iOS then sometimes compresses the expert cache. In one conversation the compressor grew from 1.0 to 4.9 GiB during a 20-second pause. The next prompt waited about 0.4 s in its first layers while iOS unpacked it. In the worst case this took 2.1 s, and the first token arrived after 2.5 s instead of 0.4 s. Starts without this growth had no delay.
+
+The expert cache holds quantized weights, which hardly compress. iOS gains almost nothing from the work. A request at Send comes too late to hide the unpacking, so every version still had some slow starts. The next test makes the request while the user types.
+
+**A missed cache growth.** After the 3,652-token prompt, the two versions that requested the reply weights early did not get the larger cache. The phone was briefly below the 1,700 MiB that growth requires. The engine only checked again after 30 s, which was longer than the conversation. The next build checks after 2 s.
