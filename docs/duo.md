@@ -2870,7 +2870,7 @@ A separate probe in the lab app ran twice from a nominal thermal state, in shuff
 | 2 ms | 522 | 206–218 | 162–187 |
 | 4 ms | 522–523 | 392 | not run |
 
-This pattern fits a GPU that lowers its clock when the phone goes idle. Expert reads create such gaps in every reply, but the reading threads keep the CPU partly awake. In recorded replies a routing command with one missing expert took 418 µs straight after other GPU work, 459–462 µs after gaps of 0.1–1.6 ms, and 1,000 µs after longer ones.
+This pattern fits a GPU that lowers its clock when the phone goes idle. Expert reads create such gaps in every reply, but recorded replies do not show the slowdown after gaps of up to 1.6 ms. An earlier version of this section blamed the gap for 10–15% longer commands. A [later check](#second-hardware-review-of-the-a20-pro) found that those commands computed an extra expert.
 
 **Flash.** One expert is about 1 MB.
 
@@ -3123,3 +3123,54 @@ This uses four replies recorded on the iPhone Duo on December 21, two with code 
 The recordings are older than [polling](#shorter-handoffs-between-the-gpu-and-cpu), which has shortened these round trips since. The real saving would be smaller still. Each step also needs its token’s lexical rows from flash, which a chain on the GPU could not read. The idea is dropped.
 
 The same recordings had the GPU idle for 9–13% of reply time outside of expert reads. That is too much to drop the idea of submitting a whole pass at once. A build that measures what is left in the current engine is ready for the phone.
+
+### Second hardware review of the A20 Pro
+
+Seven separate reviews looked for changes that only make sense on this chip and phone. Each covered one part: GPU cores and Neural Accelerators, the Neural Engine, CPU cores, flash, memory, submission and heat, and the schedule as a whole. The [idea list](duo-experiments.md#follow-up-ideas-by-family) has the results by family.
+
+Nothing in this section ran on the Duo. The numbers come from recorded Duo runs and from the model files. They show how much an idea could save at most. The traces are from December 20 and 21, before polling, early submission and late input reads.
+
+**GPU speed after a gap, corrected.** Median time in µs of the command that finishes one recurrent layer and routes the next, with one row. The number of commands is in brackets.
+
+| New experts | No gap | 0.1–0.4 ms | 0.4–0.8 ms | 0.8–1.6 ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 424 (2,329) | | | |
+| 1 | 463 (437) | 465 (229) | 460 (436) | |
+| 2 | 492 (19) | 490 (111) | 488 (154) | 492 (62) |
+
+A new expert adds 30–40 µs of work. A gap adds nothing. Layers without a new expert have no gap at all.
+
+**A reply pass.** Its length is close to 28.6 ms plus 5.1 ms per row plus 0.24 ms per missed expert. The fixed part is mostly reading dense weights. That favours more accepted tokens per pass and fewer missed experts.
+
+**Waiting for reads.** Milliseconds per pass beyond the GPU work of that layer.
+
+| Rows | Read was never forecast | Forecast was right but late |
+| ---: | ---: | ---: |
+| 1 | 2.8–4.1 | 1.3–2.0 |
+| 2 | 2.7–3.3 | 3.3–5.3 |
+| 3, writing | 3.2–3.3 | 2.5–2.6 |
+| 3, code | 4.1–4.8 | 9.3–10.2 |
+| 4, code | 3.9–4.0 | 11.8–12.5 |
+
+**Loading more experts before the first Send.** Average number of experts that six short prompts still had to read after Send. The learned order never included the prompt being tested.
+
+| Loaded early | Current order | Current order, later layers protected | Learned order, later layers protected |
+| ---: | ---: | ---: | ---: |
+| 960, today | 3,334 | 3,308 | 3,308 |
+| 1,920 | 3,006 | 2,867 | 2,451 |
+| 3,200 | 2,788 | 2,245 | 1,561 |
+| 3,800 | 2,829 | 1,969 | 1,307 |
+
+At 0.35 ms per expert, 3,800 early reads could save 0.4–0.7 s before the first word. The six prompts share their opening and are few, and iOS may compress the loaded experts before the user presses Send. Only the Duo can answer that.
+
+**The last prompt layer.** Time from the end of its routing to the end of the prompt, with drafting.
+
+| Prompt tokens | Time, ms | Share of the prompt |
+| ---: | ---: | ---: |
+| 51–52 | 43–52 | 1.9–2.5% |
+| 627 | 191–223 | 4.7–5.6% |
+| 3,652 | 271–438 | 2.4–4.1% |
+
+The first word needs only the last row and the vocabulary projection, which took 6–10 ms in most runs.
+
+**Compression.** We compressed every 40th expert, 256 in total, with LZ4, LZFSE, zlib, LZMA and LZBitmap. The results were 99.9–100.9% of the original size.
