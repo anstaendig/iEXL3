@@ -1,19 +1,15 @@
 #include "Common.h"
 
 struct VitPosParams {
-    uint tokens, dim, mergedW, gridH, gridW, side, isBf16;
-};
-
-struct VitNormParams {
-    uint rows, dim;
+    uint dim, mergedW, gridH, gridW, side, isBf16;
 };
 
 struct VitBiasParams {
-    uint rows, cols, activeCols;
+    uint cols, activeCols;
 };
 
 struct VitRopeParams {
-    uint tokens, heads, headDim, mergedW;
+    uint heads, headDim, mergedW;
 };
 
 struct VitAttnParams {
@@ -42,15 +38,15 @@ kernel void vit_pos_embed(
     uint tid [[thread_index_in_threadgroup]]) {
     uint idx = g.x;
     uint d = g.y * 256u + tid;
-    if (idx >= p.tokens || d >= p.dim) return;
+    if (d >= p.dim) return;
     uint m = idx >> 2;
     uint b = idx & 3u;
     uint mh = m / p.mergedW;
     uint mw = m % p.mergedW;
     uint ph = (mh << 1) + (b >> 1);
     uint pw = (mw << 1) + (b & 1u);
-    float fy = p.gridH == 1u ? 0.f : float(ph) * float(p.side - 1u) / float(p.gridH - 1u);
-    float fx = p.gridW == 1u ? 0.f : float(pw) * float(p.side - 1u) / float(p.gridW - 1u);
+    float fy = float(ph) * float(p.side - 1u) / float(p.gridH - 1u);
+    float fx = float(pw) * float(p.side - 1u) / float(p.gridW - 1u);
     uint y0 = uint(floor(fy));
     uint y1 = min(y0 + 1u, p.side - 1u);
     float wy = fy - float(y0);
@@ -77,30 +73,29 @@ kernel void vit_layernorm(
     device const float *weight [[buffer(1)]],
     device const float *bias [[buffer(2)]],
     device float *y [[buffer(3)]],
-    constant VitNormParams &p [[buffer(4)]],
+    constant uint &dim [[buffer(4)]],
     uint row [[threadgroup_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]],
     uint lane [[thread_index_in_simdgroup]],
     uint sg [[simdgroup_index_in_threadgroup]]) {
-    if (row >= p.rows) return;
     threadgroup float shared[8];
-    device const float *src = x + row * p.dim;
-    device float *dst = y + row * p.dim;
+    device const float *src = x + row * dim;
+    device float *dst = y + row * dim;
     float sum = 0.f;
-    for (uint d = tid; d < p.dim; d += 256u) sum += src[d];
+    for (uint d = tid; d < dim; d += 256u) sum += src[d];
     sum = simd_sum(sum);
     if (lane == 0u) shared[sg] = sum;
     threadgroup_barrier(mem_flags::mem_threadgroup);
     if (sg == 0u) {
         float v = lane < 8u ? shared[lane] : 0.f;
         v = simd_sum(v);
-        if (lane == 0u) shared[0] = v / float(p.dim);
+        if (lane == 0u) shared[0] = v / float(dim);
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
     float mean = shared[0];
     threadgroup_barrier(mem_flags::mem_threadgroup);
     float var = 0.f;
-    for (uint d = tid; d < p.dim; d += 256u) {
+    for (uint d = tid; d < dim; d += 256u) {
         float diff = src[d] - mean;
         var += diff * diff;
     }
@@ -110,35 +105,35 @@ kernel void vit_layernorm(
     if (sg == 0u) {
         float v = lane < 8u ? shared[lane] : 0.f;
         v = simd_sum(v);
-        if (lane == 0u) shared[0] = rsqrt(v / float(p.dim) + 1e-6f);
+        if (lane == 0u) shared[0] = rsqrt(v / float(dim) + 1e-6f);
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
     float inv = shared[0];
-    for (uint d = tid; d < p.dim; d += 256u)
+    for (uint d = tid; d < dim; d += 256u)
         dst[d] = (src[d] - mean) * inv * weight[d] + bias[d];
 }
 
 kernel void vit_add_bias(
     device float *x [[buffer(0)]],
     device const float *bias [[buffer(1)]],
-    constant VitBiasParams &p [[buffer(2)]],
+    constant uint &cols [[buffer(2)]],
     uint2 g [[threadgroup_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]]) {
     uint r = g.x;
     uint c = g.y * 256u + tid;
-    if (r < p.rows && c < p.cols) x[r * p.cols + c] += bias[c];
+    if (c < cols) x[r * cols + c] += bias[c];
 }
 
 kernel void vit_add_residual_bias(
     device float *hidden [[buffer(0)]],
     device const float *delta [[buffer(1)]],
     device const float *bias [[buffer(2)]],
-    constant VitBiasParams &p [[buffer(3)]],
+    constant uint &cols [[buffer(3)]],
     uint2 g [[threadgroup_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]]) {
     uint r = g.x;
     uint c = g.y * 256u + tid;
-    if (r < p.rows && c < p.cols) hidden[r * p.cols + c] += delta[r * p.cols + c] + bias[c];
+    if (c < cols) hidden[r * cols + c] += delta[r * cols + c] + bias[c];
 }
 
 kernel void vit_bias_gelu_tanh(
@@ -149,7 +144,7 @@ kernel void vit_bias_gelu_tanh(
     uint tid [[thread_index_in_threadgroup]]) {
     uint r = g.x;
     uint c = g.y * 256u + tid;
-    if (r >= p.rows || c >= p.cols) return;
+    if (c >= p.cols) return;
     if (c >= p.activeCols) {
         x[r * p.cols + c] = 0.f;
         return;
@@ -162,26 +157,26 @@ kernel void vit_bias_gelu_tanh(
 kernel void vit_bias_gelu(
     device float *x [[buffer(0)]],
     device const float *bias [[buffer(1)]],
-    constant VitBiasParams &p [[buffer(2)]],
+    constant uint &cols [[buffer(2)]],
     uint2 g [[threadgroup_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]]) {
     uint r = g.x;
     uint c = g.y * 256u + tid;
-    if (r >= p.rows || c >= p.cols) return;
-    float v = x[r * p.cols + c] + bias[c];
-    x[r * p.cols + c] = 0.5f * v * (1.f + vit_erf(v * 0.7071067811865475f));
+    if (c >= cols) return;
+    float v = x[r * cols + c] + bias[c];
+    x[r * cols + c] = 0.5f * v * (1.f + vit_erf(v * 0.7071067811865475f));
 }
 
 kernel void vit_bias_to_fp16(
     device const float *x [[buffer(0)]],
     device const float *bias [[buffer(1)]],
     device half *out [[buffer(2)]],
-    constant VitBiasParams &p [[buffer(3)]],
+    constant uint &cols [[buffer(3)]],
     uint2 g [[threadgroup_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]]) {
     uint r = g.x;
     uint c = g.y * 256u + tid;
-    if (r < p.rows && c < p.cols) out[r * p.cols + c] = half(x[r * p.cols + c] + bias[c]);
+    if (c < cols) out[r * cols + c] = half(x[r * cols + c] + bias[c]);
 }
 
 kernel void vit_rope_2d(
@@ -195,7 +190,7 @@ kernel void vit_rope_2d(
     uint h = g.y;
     uint rotDim = p.headDim >> 1;
     uint halfRot = rotDim >> 1;
-    if (idx >= p.tokens || h >= p.heads || tid >= rotDim) return;
+    if (tid >= rotDim) return;
     uint m = idx >> 2;
     uint b = idx & 3u;
     uint ph = ((m / p.mergedW) << 1) + (b >> 1);

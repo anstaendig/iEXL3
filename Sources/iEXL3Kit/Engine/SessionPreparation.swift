@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-@MainActor
+@Observable @MainActor
 public final class SessionPreparation {
     public enum State: Equatable, Sendable {
         case idle, opening(Double), ready
@@ -17,65 +17,24 @@ public final class SessionPreparation {
         }
     }
 
-    private let slot: OpeningSlot<Configuration, Session>
-
-    public init(library: URL? = nil, preloadExperts: Bool = false) {
-        slot = OpeningSlot(whileIdle: { session in
-            await session.prepareReply()
-            if preloadExperts { await session.prepareFirstTurn() }
-        }) { request, progress in
-            try Session(directory: request.directory, library: library, settings: request.settings,
-                        predictorAvailable: request.predictor, cacheLastPrompt: true,
-                        progress: progress)
-        }
-    }
-
-    public var state: State { slot.state }
-
-    public func prepare(directory: URL, settings: Settings, predictorAvailable: Bool) {
-        slot.begin(Configuration(directory: directory, settings: settings, predictor: predictorAvailable))
-    }
-
-    public func open(directory: URL, settings: Settings, predictorAvailable: Bool) async throws -> Session {
-        try await slot.take(Configuration(directory: directory, settings: settings, predictor: predictorAvailable))
-    }
-
-    public func prepareReply() {
-        slot.whenReady { await $0.prepareReply() }
-    }
-
-    func waitForPreload() async { await slot.waitForPreload() }
-
-    public func cancel() { slot.cancel() }
-    public func cancelAndWait() async { await slot.cancelAndWait() }
-}
-
-@Observable @MainActor
-final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
-    typealias Update = @Sendable (Double) -> Void
-    typealias IdleWork = @Sendable (Value) async -> Void
-    typealias Load = @Sendable (Key, @escaping Update) throws -> Value
-
     private struct Job: Sendable {
-        let key: Key
+        let key: Configuration
         let id: UUID
-        let loader: Task<Value, Error>
+        let loader: Task<Session, Error>
         var claimed = false
         var warming: Task<Void, Never>?
     }
 
-    private let load: Load
-    private let whileIdle: IdleWork?
-    private let lifetime: Duration
+    private let library: URL?
+    private let preloadExperts: Bool
     @ObservationIgnored private var current: Job?
     @ObservationIgnored private var retiring: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
-    private(set) var state: SessionPreparation.State = .idle
+    public private(set) var state: State = .idle
 
-    init(lifetime: Duration = .seconds(90), whileIdle: IdleWork? = nil, load: @escaping Load) {
-        self.whileIdle = whileIdle
-        self.lifetime = lifetime
-        self.load = load
+    public init(library: URL? = nil, preloadExperts: Bool = false) {
+        self.library = library
+        self.preloadExperts = preloadExperts
     }
 
     deinit {
@@ -84,11 +43,12 @@ final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
         current?.loader.cancel()
     }
 
-    func begin(_ key: Key) {
+    public func prepare(directory: URL, settings: Settings, predictorAvailable: Bool) {
+        let key = Configuration(directory: directory, settings: settings, predictor: predictorAvailable)
         guard current?.claimed != true, current?.key != key else { return }
         cancel()
         let id = UUID(), previous = retiring
-        let progress: Update = { [weak self] fraction in
+        let progress: @Sendable (Double) -> Void = { [weak self] fraction in
             guard fraction.isFinite else { return }
             Task { @MainActor in
                 guard let self, self.current?.id == id,
@@ -96,13 +56,15 @@ final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
                 self.state = .opening(min(fraction, 1))
             }
         }
-        let loader = Task.detached(priority: .userInitiated) { [weak self, load] in
+        let loader = Task.detached(priority: .userInitiated) { [weak self, library] in
             await previous?.value
             do {
                 try Task.checkCancellation()
-                let result = try load(key, progress)
+                let result = try Session(directory: directory, library: library, settings: settings,
+                                         predictorAvailable: predictorAvailable, cacheLastPrompt: true,
+                                         progress: progress)
                 try Task.checkCancellation()
-                await self?.finished(id, result: .some(result))
+                await self?.finished(id, result: result)
                 return result
             } catch {
                 await self?.finished(id, result: nil)
@@ -114,10 +76,10 @@ final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
         state = .opening(0)
     }
 
-    func take(_ key: Key) async throws -> Value {
+    public func open(directory: URL, settings: Settings, predictorAvailable: Bool) async throws -> Session {
         try Task.checkCancellation()
         guard current?.claimed != true else { throw IEXL3Failure("The model is already opening.") }
-        begin(key)
+        prepare(directory: directory, settings: settings, predictorAvailable: predictorAvailable)
         guard let job = current else { throw CancellationError() }
         current?.claimed = true
         job.warming?.cancel()
@@ -137,14 +99,12 @@ final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
         return value
     }
 
-    func whenReady(_ work: @escaping IdleWork) {
+    public func prepareReply() {
         guard state == .ready, let job = current, !job.claimed else { return }
-        Task { if let value = try? await job.loader.value { await work(value) } }
+        Task { if let value = try? await job.loader.value { await value.prepareReply() } }
     }
 
-    func waitForPreload() async { await current?.warming?.value }
-
-    func cancel() {
+    public func cancel() {
         guard let job = current else { return }
         job.warming?.cancel()
         job.loader.cancel()
@@ -155,7 +115,7 @@ final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
         }
     }
 
-    func cancelAndWait() async {
+    public func cancelAndWait() async {
         cancel()
         await retiring?.value
     }
@@ -167,21 +127,20 @@ final class OpeningSlot<Key: Sendable & Equatable, Value: Sendable> {
         state = .idle
     }
 
-    private func finished(_ id: UUID, result: Value?) {
+    private func finished(_ id: UUID, result: Session?) {
         guard current?.id == id, current?.claimed == false else { return }
         guard let result else {
             clear()
             return
         }
         state = .ready
-        if let whileIdle {
-            current?.warming = Task.detached(priority: .utility) {
-                guard !Task.isCancelled else { return }
-                await whileIdle(result)
-            }
+        current?.warming = Task.detached(priority: .utility) { [preloadExperts] in
+            guard !Task.isCancelled else { return }
+            await result.prepareReply()
+            if preloadExperts { await result.prepareFirstTurn() }
         }
-        expiry = Task { [weak self, lifetime] in
-            do { try await Task.sleep(for: lifetime) } catch { return }
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(90)) } catch { return }
             guard let self, self.current?.id == id, self.current?.claimed == false else { return }
             self.cancel()
         }

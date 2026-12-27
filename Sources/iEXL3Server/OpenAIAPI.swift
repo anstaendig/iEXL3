@@ -25,14 +25,7 @@ struct OpenAIToolCall: Decodable, Sendable, Equatable {
 }
 
 struct OpenAIResponseFormat: Decodable, Sendable {
-    struct SchemaSpec: Decodable, Sendable {
-        struct Present: Decodable, Sendable { init(from decoder: Decoder) throws {} }
-        let name: String?
-        let schema: Present
-        let strict: Bool?
-    }
     let type: String
-    let json_schema: SchemaSpec?
 }
 
 struct ChatMessage: Decodable, Sendable, Equatable {
@@ -77,13 +70,13 @@ actor CompletionMemory {
     private struct Served { let messages: [ChatMessage]; let completion: String; let settings: Settings; let context: UInt64 }
     private var last: Served?
 
-    func continuation(of messages: [ChatMessage], settings: Settings, question: String?) -> UInt64? {
-        guard let last, let question, last.settings.reuse(with: settings) == .conversation,
+    func continuation(of messages: [ChatMessage], settings: Settings) -> UInt64? {
+        guard let last, last.settings.reuse(with: settings) == .conversation,
               messages.count == last.messages.count + 2,
               Array(messages.dropLast(2)) == last.messages else { return nil }
         let echo = ChatMessage(role: "assistant", content: last.completion, tool_call_id: nil, tool_calls: nil)
         let tail = messages[messages.count - 1]
-        guard messages[messages.count - 2] == echo, tail.role == "user", spelledAlike(tail.content, question),
+        guard messages[messages.count - 2] == echo, tail.role == "user",
               tail.tool_call_id == nil, tail.tool_calls == nil else { return nil }
         return last.context
     }
@@ -141,10 +134,8 @@ struct OpenAIAPI: Sendable {
             do {
                 try await queue.run {
                     var candidate = prompt
-                    candidate.continuation = await self.memory.continuation(of: chat.messages, settings: prompt.settings,
-                                                                            question: prompt.question)
-                    let request = candidate
-                    try await self.complete(chat, prompt: request, filter: filter, send: send)
+                    candidate.continuation = await self.memory.continuation(of: chat.messages, settings: prompt.settings)
+                    try await self.complete(chat, prompt: candidate, filter: filter, send: send)
                 }
             } catch let error as IEXL3Failure where error.contextExhausted {
                 throw HTTPError(400, error.localizedDescription)
@@ -198,18 +189,12 @@ struct OpenAIAPI: Sendable {
             let data = jsonData(json)
             return streaming ? Wire.event(String(decoding: data, as: UTF8.self)) : Wire.response(status: 200, body: data)
         }
-        func encodedToolCall(_ call: ToolCall, index: Int? = nil) throws -> [String: Any] {
-            let args = try call.argumentsJSON()
-            var entry: [String: Any] = ["id": call.id, "type": "function", "function": ["name": call.name, "arguments": args]]
-            if let index { entry["index"] = index }
-            return entry
-        }
 
         let (events, sink) = AsyncThrowingStream<Event, Error>.makeStream()
         async let generation: Void = produce(prompt, filter, sink)
         var started = false
         var delivered = false
-        var message: [String: Any] = ["role": "assistant", "content": ""]
+        var message: [String: Any] = ["role": "assistant"]
         var toolCalls = [[String: Any]]()
         var completion = ""
         do {
@@ -226,14 +211,17 @@ struct OpenAIAPI: Sendable {
                     case .content(let text):
                         completion += text
                         if streaming { try await send(response(["content": text])) }
-                        else { message["content"] = (message["content"] as? String ?? "") + text }
                     case .reasoning(let text):
                         if streaming { try await send(response(["reasoning_content": text])) }
                         else { message["reasoning_content"] = (message["reasoning_content"] as? String ?? "") + text }
                     case .toolCall(let call):
-                        let index = toolCalls.count
-                        toolCalls.append(try encodedToolCall(call))
-                        if streaming { try await send(response(["tool_calls": [try encodedToolCall(call, index: index)]])) }
+                        var entry: [String: Any] = ["id": call.id, "type": "function",
+                                                    "function": ["name": call.name, "arguments": try call.argumentsJSON()]]
+                        toolCalls.append(entry)
+                        if streaming {
+                            entry["index"] = toolCalls.count - 1
+                            try await send(response(["tool_calls": [entry]]))
+                        }
                     }
                 case .finished(let usage, let stopped):
                     let reason = usage.limited && !stopped ? "length"
@@ -243,15 +231,12 @@ struct OpenAIAPI: Sendable {
                     if streaming {
                         try await send(response([:], reason: reason))
                         if includeUsage { try await send(response([:], usage: usage)) }
-                        delivered = true
                     } else {
-                        if !toolCalls.isEmpty {
-                            message["tool_calls"] = toolCalls
-                            if (message["content"] as? String)?.isEmpty == true { message["content"] = NSNull() }
-                        }
+                        message["content"] = completion.isEmpty && !toolCalls.isEmpty ? NSNull() : completion
+                        if !toolCalls.isEmpty { message["tool_calls"] = toolCalls }
                         try await send(response(message, reason: reason, usage: usage))
-                        delivered = true
                     }
+                    delivered = true
                 }
             }
             if !delivered { try Task.checkCancellation() }

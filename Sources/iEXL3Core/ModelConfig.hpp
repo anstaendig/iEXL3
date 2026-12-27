@@ -17,7 +17,6 @@ struct ModelConfig {
     constexpr u32 valueWidth() const { return linearValues*linearDim; }
     constexpr u32 qkvWidth() const { return 2*valueWidth(); }
     static constexpr u32 indexBudget=2048, indexRatio=4, indexDim=128;
-    static constexpr ModelConfig qwen4_35b() { return {}; }
     static ModelConfig parse(std::string_view json);
     constexpr u32 hc() const { return hidden*streams; }
     constexpr bool attention(u32 i) const { return (i+1)%interval==0; }
@@ -27,7 +26,7 @@ struct ModelConfig {
                kvHeads==2 && linearKeys==16 && active==Active;
     }
     constexpr u32 payload(u32 rate) const {
-        return expertPayload(rate,hidden,ff);
+        return 3*(2*(hidden+ff)+4+(hidden*ff/16)*rate);
     }
     constexpr u32 requiredSlots(u32 batch) const { return std::min(batch*active,experts); }
 

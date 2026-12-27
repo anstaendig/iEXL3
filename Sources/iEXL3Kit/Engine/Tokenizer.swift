@@ -56,29 +56,25 @@ public final class Tokenizer: Sendable {
     }
 
     private static func parseTokens(_ source: inout String, _ vocabulary: inout [Data: UInt32], _ table: inout [Data]) throws {
-        if source.utf8.contains(where: { $0 >= 128 }) {
-            source = source.split(whereSeparator: \.isNewline).joined(separator: "\n")
-        }
         var values = [UInt8](repeating: 255, count: 256)
         for (i, v) in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8.enumerated() {
             values[Int(v)] = UInt8(i)
         }
         try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 1026) { buffer in
             func decode(_ encoded: Slice<UnsafeBufferPointer<UInt8>>) -> Data? {
-                func fallback() -> Data? { Data(base64Encoded: String(decoding: encoded, as: UTF8.self)) }
                 let length = encoded.count
-                guard !encoded.isEmpty, length.isMultiple(of: 4), length <= 1368 else { return fallback() }
+                guard !encoded.isEmpty, length.isMultiple(of: 4), length <= 1368 else { return nil }
                 let end = encoded.endIndex
                 let pad = encoded[end-1] == 61 ? (encoded[end-2] == 61 ? 2 : 1) : 0
-                if pad == 2 && values[Int(encoded[end - 3])] & 15 != 0 { return fallback() }
-                if pad == 1 && values[Int(encoded[end - 2])] & 3 != 0 { return fallback() }
+                if pad == 2 && values[Int(encoded[end - 3])] & 15 != 0 { return nil }
+                if pad == 1 && values[Int(encoded[end - 2])] & 3 != 0 { return nil }
                 var count = 0
                 for i in stride(from: encoded.startIndex, to: end, by: 4) {
                     let a = values[Int(encoded[i])]
                     let b = values[Int(encoded[i+1])]
                     let c = i+2 >= end-pad ? 0 : values[Int(encoded[i+2])]
                     let d = i+3 >= end-pad ? 0 : values[Int(encoded[i+3])]
-                    if (a | b | c | d) > 63 { return fallback() }
+                    if (a | b | c | d) > 63 { return nil }
                     buffer[count] = a << 2 | b >> 4
                     buffer[count+1] = b << 4 | c >> 2
                     buffer[count+2] = c << 6 | d
@@ -91,12 +87,9 @@ public final class Tokenizer: Sendable {
                 for end in 0...input.count where end == input.count || (10...13).contains(input[end]) {
                     defer { start = end + 1 }
                     guard start < end else { continue }
-                    while start < end, input[start] == 32 { start += 1 }
                     var space = start
                     while space < end, input[space] != 32 { space += 1 }
-                    var pos = space + 1
-                    let negative = pos < end && input[pos] == 45
-                    if pos < end, negative || input[pos] == 43 { pos += 1 }
+                    let pos = space + 1
                     guard space > start, pos < end else { throw IEXL3Failure("Invalid token vocabulary.") }
                     var id: UInt32 = 0
                     for i in pos..<end {
@@ -104,7 +97,7 @@ public final class Tokenizer: Sendable {
                         guard digit <= 9, id < Self.end else { throw IEXL3Failure("Invalid token vocabulary.") }
                         id = id * 10 + UInt32(digit)
                     }
-                    guard id < Self.end, !negative || id == 0,
+                    guard id < Self.end,
                           let bytes = decode(input[start..<space]),
                           !bytes.isEmpty, bytes.count <= 1024, table[Int(id)].isEmpty,
                           vocabulary.updateValue(id, forKey: bytes) == nil else {
@@ -129,7 +122,6 @@ public final class Tokenizer: Sendable {
     private func combine(_ bytes: Data, into result: inout [UInt32]) throws {
         if let code = ranks[bytes] { result.append(code); return }
         let count = bytes.count
-        guard count > 0 else { return }
         var previous = Array(-1..<count)
         var next = Array(1...count) + [count]
         var heap = [Pair]()

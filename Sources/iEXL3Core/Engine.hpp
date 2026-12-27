@@ -117,7 +117,7 @@ class Engine {
     void ensureAttention(u32 end);
     void loadLayer(Layer &layer,u32 index,bool prediction=false);
     void reserveRollback(Layer &layer,u32 index);
-    u64 buildScreen(bool allowRead);
+    u64 buildScreen();
     u32 shortlist(float *margin,float *confidence,const DraftLookup *input);
     void loadDraft(const char *folder,bool nativeHead);
     void draftInput(Run p,bool previous,u32 row=0);
@@ -129,7 +129,7 @@ class Engine {
     void attention(const Attention &a,Run p,bool keysOnly=false);
     void shared(const Layer &layer,u32 batch);
     void route(u32 layer,const Run &p,bool record=false);
-    void combine(const Run &p,bool projected=false);
+    void combine(const Run &p);
     struct LateRow {
         static constexpr u32 lanes=4;
         dispatch_group_t group=dispatch_group_create();
@@ -190,8 +190,7 @@ public:
                      IEXL3Progress progress,void *context);
     template<class C=std::nullptr_t>
     u32 draw(float temp,float topP,u32 topK,u64 &seed,C constraint=nullptr);
-    u32 propose(u32 token,float *margin=nullptr,bool fast=false,float *confidence=nullptr,
-                const DraftLookup *input=nullptr);
+    u32 propose(u32 token,float *margin,float *confidence,const DraftLookup *input=nullptr);
     template<class C=std::nullptr_t>
     u32 advance(u32 token,u32 limit,float temp,float topP,u32 topK,u64 &seed,u32 *out,C constraint=nullptr);
     IEXL3Stats telemetry() const;

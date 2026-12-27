@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, json, shutil, subprocess, sys, tempfile
+import argparse, json, shutil, subprocess, tempfile
 from pathlib import Path
 from checkpoints import digest, publish_directory
 
@@ -28,10 +28,7 @@ def small_table(source, dest):
 
 
 def copy(source, target):
-    if sys.platform == "darwin":
-        subprocess.run(["/bin/cp", "-c", str(source), str(target)], check=True)
-    else:
-        shutil.copyfile(source, target)
+    subprocess.run(["/bin/cp", "-c", str(source), str(target)], check=True)
 
 
 def matches(directory, part):
@@ -49,9 +46,7 @@ def main():
     source = args.source.resolve(strict=True)
     dest = args.destination.resolve(strict=True)
     models = json.loads(CATALOG.read_bytes())
-    imports = CATALOG.with_name("Imports.json")
-    if imports.is_file():
-        models.extend(json.loads(imports.read_bytes()))
+    models.extend(json.loads(CATALOG.with_name("Imports.json").read_bytes()))
     for model in models:
         if all(matches(source, f) for f in model["files"]):
             break

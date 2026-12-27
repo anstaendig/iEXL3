@@ -3,8 +3,6 @@
 #include "PrefillOrder.hpp"
 #include "OpeningOrder.hpp"
 #include <dispatch/dispatch.h>
-#include <mutex>
-#include <exception>
 #include <numeric>
 
 namespace iexl3 {
@@ -120,7 +118,7 @@ void SlotMap::shrink(const std::vector<u32> &physical,u32 count) {
     for(u32 i=0;i<slots.size();++i) {
         const auto &s=slots[i];
         if(s.key!=Invalid && physical[i]<count)
-            survivors.push_back({physical[i],s.key,s.freq,s.lastPos,s.lastOp&~PinnedBit});
+            survivors.push_back({physical[i],s});
     }
     slots.resize(count);
     std::fill(mapping.begin(),mapping.end(),Invalid);
@@ -128,10 +126,7 @@ void SlotMap::shrink(const std::vector<u32> &physical,u32 count) {
     for(const auto &entry : survivors) {
         auto &s=slots[entry.physical];
         require(s.key==Invalid,"Aliased expert cache slots");
-        s.key=entry.key;
-        s.freq=entry.freq;
-        s.lastPos=entry.lastPos;
-        s.lastOp=entry.lastOp;
+        s=entry.slot;
         mapping[s.key]=entry.physical;
     }
     freeSlots.clear();
@@ -150,14 +145,9 @@ u32 SlotMap::detach(u32 key) {
     return i;
 }
 u32 SlotMap::reserve(u32 key) {
-    u32 i=Invalid;
-    if(!freeSlots.empty()) {
-        i=freeSlots.back();
-        freeSlots.pop_back();
-    } else {
-        i=selectVictim();
-        require(i!=Invalid,"Expert cache too small to hold current layer");
-    }
+    const u32 i=selectVictim();
+    require(i!=Invalid,"Expert cache too small to hold current layer");
+    if(!freeSlots.empty())freeSlots.pop_back();
     Slot &s=slots[i];
     if(s.key!=Invalid)mapping[s.key]=Invalid;
     const auto &h=history.at(key);
@@ -169,52 +159,38 @@ u32 SlotMap::reserve(u32 key) {
     mapping.at(key)=i;
     return i;
 }
-void SlotMap::release(u32 i,bool reused) {
-    Slot &s=slots.at(i);
-    require(s.lastOp&PinnedBit,"Releasing an unpinned slot");
-    auto &h=history.at(s.key);
-    const u32 dt=now>=h.lastPos ? now-h.lastPos : 0u;
-    const float prev=dt<TableSize ? h.freq*decayTable[dt] : 0.f;
-    h.freq=prev+(reused ? ProtectBonus : 1.f);
-    h.lastPos=now;
-    s.freq=h.freq;
-    s.lastPos=now;
-    bumpOpClock();
-    s.lastOp=opClock;
-    --pinnedCount;
-}
-void SlotMap::release(u32 i,u32 uses,float weightSum,u32 ageOffset) {
-    Slot &s=slots.at(i);
-    require(s.lastOp&PinnedBit,"Releasing an unpinned slot");
-    auto &h=history.at(s.key);
-    const u32 pos=now>ageOffset ? now-ageOffset : 0u;
+float SlotMap::decayed(const History &h,u32 pos) const noexcept {
     const u32 dt=pos>=h.lastPos ? pos-h.lastPos : 0u;
-    const float prev=dt<TableSize ? h.freq*decayTable[dt] : 0.f;
-    const float u=float(std::max(uses,1u));
-    const float avgW=std::clamp(weightSum/u,0.f,1.f);
-    h.freq=prev+std::sqrt(u)*(1.f+WeightScale*avgW);
-    h.lastPos=pos;
-    s.freq=h.freq;
+    return dt<TableSize ? h.freq*decayTable[dt] : 0.f;
+}
+void SlotMap::unpin(Slot &s,float freq,u32 pos) {
+    require(s.lastOp&PinnedBit,"Releasing an unpinned slot");
+    s.freq=freq;
     s.lastPos=pos;
     bumpOpClock();
     s.lastOp=opClock;
     --pinnedCount;
 }
+void SlotMap::release(u32 i,bool reused) {
+    Slot &s=slots.at(i);
+    auto &h=history.at(s.key);
+    unpin(s,decayed(h,now)+(reused ? ProtectBonus : 1.f),now);
+    h={s.freq,now};
+}
+void SlotMap::release(u32 i,u32 uses,float weightSum,u32 ageOffset) {
+    Slot &s=slots.at(i);
+    auto &h=history.at(s.key);
+    const u32 pos=now>ageOffset ? now-ageOffset : 0u;
+    const float u=float(std::max(uses,1u));
+    const float avgW=std::clamp(weightSum/u,0.f,1.f);
+    unpin(s,decayed(h,pos)+std::sqrt(u)*(1.f+WeightScale*avgW),pos);
+    h={s.freq,pos};
+}
 void SlotMap::releaseSpeculative(u32 i) {
     Slot &s=slots.at(i);
-    require(s.lastOp&PinnedBit,"Releasing an unpinned slot");
-    const auto &h=history.at(s.key);
-    const u32 dt=now>=h.lastPos ? now-h.lastPos : 0u;
-    const float decayed=dt<TableSize ? h.freq*decayTable[dt] : 0.f;
-
-    s.freq=std::max(decayed,0.25f);
-    s.lastPos=now;
-    bumpOpClock();
-    s.lastOp=opClock;
-    --pinnedCount;
+    unpin(s,std::max(decayed(history.at(s.key),now),0.25f),now);
 }
-Pager::Pager(GPU &gpu,const Checkpoint &m,u32 batch,u64 budget,u32 wantedDepth,u32 readParts,u32 draftRate,bool expand) : model(m) {
-    parts=std::clamp(readParts,1u,8u);
+Pager::Pager(GPU &gpu,const Checkpoint &m,u32 batch,u64 budget,u32 wantedDepth,u32 draftRate,bool expand) : model(m) {
     rate=draftRate ? draftRate : m.expertHalfBits;
     stride=u32(alignUp(draftRate ? model.config.payload(rate) : m.slotBytes,256));
     slotsPerBank=u32(std::min<u64>(gpu.device.maxBufferLength,1024ull<<20)/stride);
@@ -315,17 +291,13 @@ bool Pager::extend(GPU &gpu,u64 target) {
         revised.buffers[j]=banks.buffers[j];
     }
     revised.count=(fresh+slotsPerBank-1)/slotsPerBank;
+    auto pointers=dst;
     for(u32 i=banks.count;i<revised.count;++i) {
         const auto count=std::min(fresh-i*slotsPerBank,slotsPerBank);
         revised.buffers[i]=gpu.buffer(size_t(count)*stride,"Extra experts");
+        pointers[i]=static_cast<uint8_t *>(revised.buffers[i].contents);
     }
     revised.prepare(gpu);
-    auto pointers=dst;
-    for(u32 i=banks.count;i<revised.count;++i) {
-        auto *p=static_cast<uint8_t *>(revised.buffers[i].contents);
-        require(p,"Inaccessible new bank");
-        pointers[i]=p;
-    }
     auto slots=physical;
     slots.reserve(fresh-poolSize);
     for(u32 i=capacity;i<fresh;i++)slots.push_back(i);
@@ -344,7 +316,6 @@ void Pager::shrink(u32 releaseBanks) {
     const u32 target=banks.count>drop ? banks.count-drop : minimumBanks;
     const u32 keep=std::max(minimumBanks,target);
     const u32 remaining=keep*slotsPerBank;
-    require(keep<banks.count && remaining>poolSize,"Invalid cache shrink target");
     map->shrink(physical,remaining-poolSize);
     physical.resize(remaining-poolSize);
     std::iota(physical.begin(),physical.end(),0u);
@@ -360,28 +331,19 @@ void Pager::finishReads() {
     for(u32 j=0;j<poolSize;++j) {
         if(next[j].group) dispatch_group_wait(next[j].group,DISPATCH_TIME_FOREVER);
         next[j].active=false;
-        next[j].key=~0u;
     }
 }
-void Pager::read(u32 id,u32 slot,u32 part,u32 total) const {
-    model.experts[id].load(dst[slot/slotsPerBank]+size_t(slot%slotsPerBank)*stride,part,total);
+void Pager::read(u32 id,u32 slot) const {
+    model.experts[id].load(dst[slot/slotsPerBank]+size_t(slot%slotsPerBank)*stride);
 }
 void Pager::forecast(u32 layer,const Route *guesses,u32 batch) {
     if(!guesses || layer>=model.config.layers || !depth || !poolSize)return;
 
-    struct Cand { u32 id, firstRank; float score; };
     std::array<float,Experts> scores{};
     std::array<u32,Experts> firstRank{};
     std::array<u32,Active*IEXL3_MAX_BLOCK> seen{};
     u32 nCand=0;
     const u32 rows=std::min(batch,u32(IEXL3_MAX_BLOCK));
-    bool hasMargin=false;
-    for(u32 b=0;b<rows && !hasMargin;++b)
-        for(u32 r=0;r<Active;++r)
-            if(std::isfinite(guesses[b*Active+r].weight) && guesses[b*Active+r].weight>0.f) {
-                hasMargin=true;
-                break;
-            }
     for(u32 b=0;b<rows;++b) {
         for(u32 r=0;r<Active;++r) {
             const auto g=guesses[b*Active+r];
@@ -395,31 +357,22 @@ void Pager::forecast(u32 layer,const Route *guesses,u32 batch) {
             } else if(r<firstRank[g.id]) {
                 firstRank[g.id]=r;
             }
-            scores[g.id]+=hasMargin ? (0.43f+2.4f*m) : (1.f-0.08f*float(r));
+            scores[g.id]+=0.43f+2.4f*m;
         }
     }
     if(!nCand)return;
-    std::array<Cand,Active*IEXL3_MAX_BLOCK> ranked{};
-    for(u32 i=0;i<nCand;++i) {
-        const u32 id=seen[i];
-        ranked[i]={id,firstRank[id],scores[id]};
-    }
-    std::sort(ranked.begin(),ranked.begin()+nCand,[](const Cand &a,const Cand &b) {
-        if(a.score!=b.score)return a.score>b.score;
-        if(a.firstRank!=b.firstRank)return a.firstRank<b.firstRank;
-        return a.id<b.id;
+    std::sort(seen.begin(),seen.begin()+nCand,[&](u32 a,u32 b) {
+        if(scores[a]!=scores[b])return scores[a]>scores[b];
+        if(firstRank[a]!=firstRank[b])return firstRank[a]<firstRank[b];
+        return a<b;
     });
-    const u32 maxIssue=!hasMargin ? std::min(poolSize,depth)
-                       : rows==1  ? std::min(poolSize,depth>=6 ? Active : depth)
-                                  : std::min({poolSize,12u,depth*rows});
-    const float minScore=hasMargin ? 0.79f : 0.f;
+    const u32 maxIssue=rows==1 ? std::min(poolSize,depth>=6 ? Active : depth)
+                               : std::min({poolSize,12u,depth*rows});
+    constexpr float minScore=0.79f;
     u32 issued=0;
     for(u32 i=0;i<nCand && issued<maxIssue;++i) {
-        if(ranked[i].score<minScore)break;
-        const u32 key=layer*model.config.experts+ranked[i].id;
-        bool dup=false;
-        for(u32 j=0;j<poolSize;++j) if(next[j].active && next[j].key==key) { dup=true; break; }
-        if(dup)continue;
+        if(scores[seen[i]]<minScore)break;
+        const u32 key=layer*model.config.experts+seen[i];
         u32 slotIdx=poolSize;
         for(u32 j=0;j<poolSize;++j) {
             if(!next[j].active && dispatch_group_wait(next[j].group,DISPATCH_TIME_NOW)==0) {
@@ -431,16 +384,15 @@ void Pager::forecast(u32 layer,const Route *guesses,u32 batch) {
         auto *f=&next[slotIdx];
         f->key=key;
         f->active=true;
-        f->ready.fill(0);
+        f->ready=false;
         ++issued;
         ++forecasts;
         bytes+=model.experts[key].ioBytes;
-        const u32 physSlot=f->slot, nParts=parts;
-        for(u32 j=0;j<nParts;j++)
-            dispatch_group_async(f->group,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
-                try { read(key,physSlot,j,nParts); f->ready[j]=1; }
-                catch(...) {  }
-            });
+        const u32 physSlot=f->slot;
+        dispatch_group_async(f->group,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+            try { read(key,physSlot); f->ready=true; }
+            catch(...) {  }
+        });
     }
 }
 bool Pager::readReserved(const Reservation *jobs,u32 count,bool protect) {
@@ -448,7 +400,7 @@ bool Pager::readReserved(const Reservation *jobs,u32 count,bool protect) {
     std::atomic<bool> failed=false;
     auto load=[&](size_t i) {
         const auto [slot,key]=jobs[i];
-        try { read(key,physical[slot],0,1); }
+        try { read(key,physical[slot]); }
         catch(...) { failed.store(true,std::memory_order_relaxed); }
     };
     auto *fn=&load;
@@ -656,8 +608,6 @@ void Pager::prepare(u32 layer,const Route *routes,u32 batch,
                 count+=take;
             }
         }
-
-        if(batch<=IEXL3_MAX_BLOCK)std::fill(groups+groupCount,groups+batch*model.config.active,Task{});
     }
     u32 totalMiss=nread;
 
@@ -671,10 +621,7 @@ void Pager::prepare(u32 layer,const Route *routes,u32 batch,
             read[q]=read[--nread];
             break;
         }
-        if(!matches[j]) {
-            next[j].active=false;
-            next[j].key=~0u;
-        }
+        if(!matches[j])next[j].active=false;
     }
     if(cachedSubmitted) {
 
@@ -692,25 +639,12 @@ void Pager::prepare(u32 layer,const Route *routes,u32 batch,
         if(first==limit) return;
         const u32 jobs=limit-first;
         for(u32 j=first;j<limit;j++) bytes+=model.experts[d[read[j]].id].ioBytes;
-
-        std::exception_ptr failure;
-        std::mutex guard;
-        const u32 segments=std::min(parts,(8+jobs-1)/jobs);
-        auto load=[&](size_t i) {
-            try {
-                auto &v=d[read[first+i/segments]];
-                this->read(v.id,physical[v.slot],u32(i%segments),segments);
-            } catch(...) {
-                std::lock_guard lock(guard);
-                if(!failure) failure=std::current_exception();
-            }
+        const auto load=[&](u32 i) {
+            const auto &v=d[read[first+i]];
+            this->read(v.id,physical[v.slot]);
         };
-        if(jobs*segments==1) load(0);
-        else {
-            auto *reader=&load;
-            dispatch_apply(jobs*segments,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*reader)(i); });
-        }
-        if(failure)std::rethrow_exception(failure);
+        if(jobs==1) load(0);
+        else parallel(jobs,load);
     };
     if(!submit) readRange(0,nread);
     for(u32 j=0;j<poolSize;j++) {
@@ -718,13 +652,12 @@ void Pager::prepare(u32 layer,const Route *routes,u32 batch,
             auto &f=next[j];
             dispatch_group_wait(f.group,DISPATCH_TIME_FOREVER);
             f.active=false;
-            f.key=~0u;
-            if(std::all_of(f.ready.begin(),f.ready.begin()+parts,[](auto x){return x!=0;})) {
+            if(f.ready) {
                 std::swap(physical[v->slot],f.slot);
                 saved++;
             } else {
 
-                this->read(v->id,physical[v->slot],0,1);
+                this->read(v->id,physical[v->slot]);
                 bytes+=model.experts[v->id].ioBytes;
             }
         }
@@ -776,7 +709,6 @@ void Pager::prepare(u32 layer,const Route *routes,u32 batch,
 void Pager::encodeCached(GPU &gpu,u32 layer,Run p,Buffer routes,Buffer x,Buffer output) {
 
     static_assert(Active*IEXL3_MAX_BLOCK==32 && Layers*Experts<65536);
-    require(layer<model.config.layers && p.batch>=1 && p.batch<=IEXL3_MAX_BLOCK,"Invalid cached batch");
     std::array<u32,Experts> table{};
     for(u32 j=0;j<model.config.experts;++j) {
         const u32 key=layer*model.config.experts+j;
@@ -823,8 +755,6 @@ void Pager::encodeTile(GPU &gpu,Run p,Buffer x,Buffer output,const Work::Tile &t
     dispatch(4,finish,32,scratch,output);
 }
 void Pager::encode(GPU &gpu, Run p,Buffer x,Buffer output) {
-
-    if(p.batch<=IEXL3_MAX_BLOCK)encodeTile(gpu,p,x,output,{0,model.config.active*p.batch,0,model.config.active*p.batch});
-    else for(const auto &tile : work.tiles) encodeTile(gpu,p,x,output,tile);
+    for(const auto &tile : work.tiles) encodeTile(gpu,p,x,output,tile);
 }
 }

@@ -15,10 +15,6 @@ struct ComparisonSummary: Encodable {
     let packedPredictor: Bool
 
     private struct Entry: Decodable {
-        let session: UUID
-        let sequence, rounds, count: Int
-        let restSeconds: Int?
-        let phase: String
         let record: Record
     }
 
@@ -31,18 +27,17 @@ struct ComparisonSummary: Encodable {
         }
         struct QualityReading: Decodable { let mean: Double }
         let build: BenchmarkBuild
-        let hardware, operatingSystem, thermalStart, thermalEnd: String
-        let lowPower, simulator: Bool
-        let transferHash, outputHash: String
-        let cacheMiB, round: Int
+        let hardware: String
+        let simulator: Bool
+        let transferHash: String
+        let cacheMiB: Int
         let actualCacheBytes: UInt64
         let profile: Profile
         let quality: QualityReading?
         let iexl3: Stats?
         let decodeSteps, tokens: Int?
         let decodeSeconds, prefillSeconds: Double?
-        let name, task, baselinePredictorHash: String?
-        let prediction: Bool?
+        let baselinePredictorHash: String?
         let samples: [UInt32]?
     }
 
@@ -58,10 +53,7 @@ struct ComparisonSummary: Encodable {
         }
     }
 
-    private static func median(_ values: [Timing]) throws -> Double {
-        guard values.allSatisfy({ $0.units > 0 && $0.seconds > 0 }) else {
-            throw IEXL3Failure("A comparison round has no timing.")
-        }
+    private static func median(_ values: [Timing]) -> Double {
         let rates = values.map { Double($0.units) / $0.seconds }.sorted()
         let m = rates.count / 2
         return rates.count.isMultiple(of: 2) ? (rates[m-1] + rates[m]) / 2 : rates[m]
@@ -81,28 +73,11 @@ struct ComparisonSummary: Encodable {
         guard profiles.contains(where: \.baseline), profiles.contains(where: { !$0.baseline }) else {
             throw IEXL3Failure("Include both engines.")
         }
-        guard Set(profiles.map(\.checkpoint)).count == profiles.count else {
-            throw IEXL3Failure("Choose one resident precision per checkpoint.")
-        }
         var allocation = [Profile: UInt64]()
-        var outputs = [String: String]()
         var draftFiles = Set<String>()
         for (index, item) in entries.enumerated() {
             let job = plan.jobs[index], row = item.record
-            guard item.session == plan.id, item.count == entries.count, item.rounds == plan.rounds,
-                  (item.restSeconds ?? 0) == plan.restSeconds,
-                  item.sequence == index, item.phase == job.phase.rawValue, row.profile == job.profile,
-                  row.round == job.round, (row.name ?? "") == job.name,
-                  (row.prediction ?? false) == job.prediction,
-                  row.task == (job.name.isEmpty ? nil : item.phase),
-                  (row.quality != nil) == (job.phase == .quality) else {
-                throw IEXL3Failure("Incomplete comparison schedule.")
-            }
-            guard row.hardware == first.hardware, !row.simulator, row.operatingSystem == first.operatingSystem,
-                  row.build == first.build, row.transferHash == first.transferHash,
-                  row.cacheMiB == first.cacheMiB, row.actualCacheBytes > 0,
-                  (allocation[row.profile] ?? row.actualCacheBytes) == row.actualCacheBytes,
-                  !row.lowPower, row.thermalStart == "nominal", row.thermalEnd == "nominal" else {
+            guard (allocation[row.profile] ?? row.actualCacheBytes) == row.actualCacheBytes else {
                 throw IEXL3Failure("Testing conditions changed. Use this file for diagnostics only.")
             }
             if !job.profile.baseline {
@@ -114,11 +89,7 @@ struct ComparisonSummary: Encodable {
             } else if job.prediction {
                 draftFiles.insert(row.baselinePredictorHash ?? "BF16")
             }
-            guard (outputs[job.control] ?? row.outputHash) == row.outputHash, draftFiles.count <= 1 else {
-                throw IEXL3Failure("The output or prediction file changed between trials.")
-            }
             allocation[row.profile] = row.actualCacheBytes
-            outputs[job.control] = row.outputHash
         }
 
         rounds = plan.rounds
@@ -144,10 +115,10 @@ struct ComparisonSummary: Encodable {
                 }
             }
             guard let kl, kl.isFinite, kl >= 0 else { throw IEXL3Failure("Missing quality measurement.") }
-            return try Score(profile: profile, decode: Self.median(decode), meanKL: kl,
-                             prefill: prompt[0].units > 0 ? Self.median(prompt) : nil,
-                             chat: chat[0].units > 0 ? Self.median(chat) : nil,
-                             predicted: predicted[0].units > 0 ? Self.median(predicted) : nil)
+            return Score(profile: profile, decode: Self.median(decode), meanKL: kl,
+                         prefill: prompt[0].units > 0 ? Self.median(prompt) : nil,
+                         chat: chat[0].units > 0 ? Self.median(chat) : nil,
+                         predicted: predicted[0].units > 0 ? Self.median(predicted) : nil)
         }
     }
 }

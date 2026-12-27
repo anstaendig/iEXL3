@@ -12,13 +12,9 @@ enum { IEXL3_MAX_BLOCK = 4 };
 enum {
     IEXL3_BYPASS_FILE_CACHE = 1u,
     IEXL3_SERIAL_PREFILL = 2u,
-    IEXL3_PIPELINE = 4u,
     IEXL3_LOOKAHEAD = 8u,
 
     IEXL3_FILE_WEIGHTS = 16u,
-    IEXL3_PAGE_IO = 32u,
-    IEXL3_STREAM_PREFILL = 64u,
-    IEXL3_AUTO_HEAD = 128u,
     IEXL3_VERIFY_PAIR = 256u,
     IEXL3_MTP = 1024u,
     IEXL3_AUTO_MTP = 2048u,
@@ -34,7 +30,6 @@ typedef struct {
     uint32_t resident_bits;
 
     uint32_t flags;
-    uint32_t read_parts;
     uint32_t forecast_depth;
 } IEXL3Options;
 

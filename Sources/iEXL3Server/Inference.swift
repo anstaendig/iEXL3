@@ -13,11 +13,6 @@ struct Prompt: Sendable {
     let settings: Settings
     var continuation: UInt64?
 
-    var question: String? {
-        if case .user(let text) = input { return text }
-        return nil
-    }
-
     init(_ request: ChatRequest, body: Data, defaults: Settings) throws {
         var next = defaults
         next.maxReply = request.max_completion_tokens ?? request.max_tokens ?? next.maxReply
@@ -26,30 +21,17 @@ struct Prompt: Sendable {
             throw HTTPError(400, "Invalid token limit or reasoning_effort.")
         }
         next.effort = effort
-        if let temperature = request.temperature {
-            guard temperature.isFinite, (0...2).contains(temperature) else {
-                throw HTTPError(400, "Invalid temperature.")
-            }
-            next.temperature = Float(temperature)
+        func check(_ name: String, _ valid: Bool?) throws {
+            if valid == false { throw HTTPError(400, "Invalid \(name).") }
         }
-        if let topP = request.top_p {
-            guard topP.isFinite, Float(topP) > 0, topP <= 1 else {
-                throw HTTPError(400, "Invalid top_p.")
-            }
-            next.topP = Float(topP)
-        }
-        if let topK = request.top_k {
-            guard (1...256).contains(topK) else {
-                throw HTTPError(400, "Invalid top_k.")
-            }
-            next.topK = topK
-        }
-        if let penalty = request.presence_penalty {
-            guard penalty.isFinite, (-2...2).contains(penalty) else {
-                throw HTTPError(400, "Invalid presence_penalty.")
-            }
-            next.presencePenalty = Float(penalty)
-        }
+        try check("temperature", request.temperature.map((0...2).contains))
+        try check("top_p", request.top_p.map { Float($0) > 0 && $0 <= 1 })
+        try check("top_k", request.top_k.map((1...256).contains))
+        try check("presence_penalty", request.presence_penalty.map((-2...2).contains))
+        if let temperature = request.temperature { next.temperature = Float(temperature) }
+        next.topP = request.top_p.map { Float($0) } ?? next.topP
+        next.topK = request.top_k ?? next.topK
+        next.presencePenalty = request.presence_penalty.map { Float($0) } ?? next.presencePenalty
         next.seed = request.seed ?? next.seed
 
         guard request.messages.allSatisfy({ ($0.content?.utf16.count ?? 0) <= 1_000_000 }) else {
@@ -77,8 +59,7 @@ struct Prompt: Sendable {
         case "json_object": next.responseFormat = .jsonObject
         case "json_schema":
             do {
-                guard request.response_format?.json_schema?.schema != nil,
-                      let schema = try JSONSchema.embedded(in: body, at: ["response_format", "json_schema", "schema"]) else {
+                guard let schema = try JSONSchema.embedded(in: body, at: ["response_format", "json_schema", "schema"]) else {
                     throw HTTPError(400, "response_format json_schema requires a json_schema object.")
                 }
                 next.responseFormat = .jsonSchema(schema)
@@ -179,9 +160,9 @@ extension Session: Inference {
         let onText: @Sendable (String) -> Void = { if emit(.content($0)) { stopped.withLock { $0 = true } } }
         let reply: Reply = switch prompt.input {
         case .user(let question):
-            try await generateReply(to: question, onReasoning: onReasoning, shouldStop: shouldStop, onToolCall: onToolCall, onText: onText)
+            try await run(question, onReasoning: onReasoning, shouldStop: shouldStop, onProgress: { _ in }, onToolCall: onToolCall, onText: onText)
         case .toolResults(let results):
-            try await generateReply(toolResults: results, onReasoning: onReasoning, shouldStop: shouldStop, onToolCall: onToolCall, onText: onText)
+            try await run(nil, results: results, onReasoning: onReasoning, shouldStop: shouldStop, onProgress: { _ in }, onToolCall: onToolCall, onText: onText)
         }
         return Usage(prompt: reply.contextTokens ?? reply.promptTokens, completion: reply.tokens,
                      limited: reply.limited, context: completedContext)

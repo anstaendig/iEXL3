@@ -5,12 +5,6 @@ struct ContextWindow: Sendable {
     private(set) var turns: [[UInt32]] = []
     private(set) var omitted = 0
 
-    init(header: [UInt32], capacity: Int, rolling: Bool) {
-        self.header = header
-        self.capacity = capacity
-        self.rolling = rolling
-    }
-
     struct Plan {
         let start: Int
         let available: Int

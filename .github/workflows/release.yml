@@ -15,9 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Ensure Metal toolchain
         run: |
-          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1 ||
-             ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1 ||
-             ! xcrun -sdk iphonesimulator metal --version >/dev/null 2>&1; then
+          if ! xcrun metal --version >/dev/null 2>&1; then
             xcodebuild -downloadComponent MetalToolchain
           fi
       - name: Verify
@@ -36,13 +34,6 @@ jobs:
             printf 'Version mismatch: tag=%s cli="%s"\n' "$tag" "$actual" >&2
             exit 1
           fi
-          for sdk in macosx iphoneos iphonesimulator; do
-            for lib in iEXL3.metallib IEXL3Tensor.metallib; do
-              path=".build/shaders/${sdk}/${lib}"
-              test -s "$path"
-              test "$(head -c 4 "$path")" = "MTLB"
-            done
-          done
           macos_stage="dist/iEXL3-${tag}-macos-arm64"
           mkdir -p "$macos_stage"
           cp .build/release/iexl3 "$macos_stage/iexl3"

@@ -5,6 +5,7 @@
 #include "BankCount.h"
 #include "include/iEXL3.h"
 #include <chrono>
+#include <cstdio>
 #include <functional>
 #include <type_traits>
 #include <utility>
@@ -33,6 +34,18 @@ inline double timeNow() {
 inline MTLSize grid(size_t x,size_t y=1,size_t z=1) { return MTLSizeMake(x,y,z); }
 inline void checkMetal(bool ok, NSError *error, const char *description) {
     if (!ok) throw std::runtime_error(std::string(description) + (error ? ": " + std::string(error.localizedDescription.UTF8String) : ""));
+}
+template<class F> int guarded(IEXL3Error *err,F body) {
+    @autoreleasepool {
+        if(err)err->text[0]=0;
+        try { body();return 0; }
+        catch(const std::exception &e) {
+            if(err)std::snprintf(err->text,sizeof(err->text),"%s",e.what());
+        } catch(...) {
+            if(err)std::snprintf(err->text,sizeof(err->text),"Unexpected inference failure");
+        }
+        return 1;
+    }
 }
 struct BankSet {
     std::array<Buffer,IEXL3_BANKS> buffers{};

@@ -14,8 +14,8 @@ struct Workload: Decodable, Sendable {
     static let turns = ["code", "writing", "list", "proof"]
     static let prompts = ["corpus-1", "corpus-6"]
 
-    static func read(_ name: String, from url: URL? = nil) throws -> Workload {
-        guard let source = url ?? Bundle.main.url(forResource: "Workloads", withExtension: "json"),
+    static func read(_ name: String) throws -> Workload {
+        guard let source = Bundle.main.url(forResource: "Workloads", withExtension: "json"),
               let item = try JSONDecoder().decode([String: Workload].self, from: Data(contentsOf: source))[name],
               !item.text.utf8.contains(0), (1...3967).contains(item.tokens),
               SHA256.hash(data: Data(item.text.utf8)).map({ String(format: "%02x", $0) }).joined() == item.text_sha256
@@ -126,21 +126,12 @@ struct TurnTrial: Codable, Sendable {
     }
 
     static func run(_ profile: Profile, name: String, prediction: Bool, cache: Int, round: Int,
-                    transfer: Transfer?, root: URL = Trial.documentRoot, library: URL? = nil,
-                    workloads: URL? = nil, promptBatch: Int = 1024, replayCaches: Bool = false) async throws -> TurnTrial {
-        #if os(iOS)
-        let platform = "iOS"
-        #else
-        let platform = "macOS"
-        #endif
-        let folderRoot = transfer?.root ?? root
+                    transfer: Transfer?, promptBatch: Int = 1024, replayCaches: Bool = false) async throws -> TurnTrial {
+        let folderRoot = transfer?.root ?? Trial.documentRoot
         try transfer?.check()
-        if profile.baseline, let transfer, !transfer.hasBaselineTemplate {
-            throw IEXL3Failure("Add the pinned chat_template.jinja to IEXL3Comparison/nv and check files again.")
-        }
         try Task.checkCancellation()
         guard profile.ready(folderRoot) else { throw IEXL3Failure("Check the files in \(profile.folder).") }
-        let item = try Workload.read(name, from: workloads)
+        let item = try Workload.read(name)
         let prefillOnly = Workload.prompts.contains(name)
         guard promptBatch == 1024 || (promptBatch == 128 && !prefillOnly && item.tokens <= 128) else {
             throw IEXL3Failure("Use the short prompt batch only for the fixed reply tests.")
@@ -148,10 +139,7 @@ struct TurnTrial: Codable, Sendable {
         let limit = prefillOnly ? 1 : 128
         guard !(prefillOnly && prediction) else { throw IEXL3Failure("Prompt timing requires prediction off.") }
         let folder = profile.directory(folderRoot)
-        let build = try BenchmarkBuild.current(library: library)
-        var machine = utsname()
-        uname(&machine)
-        let hardware = withUnsafeBytes(of: &machine.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let build = try BenchmarkBuild.current()
         let info = ProcessInfo.processInfo
         let start = Date(), thermal = Trial.thermal(), low = info.isLowPowerModeEnabled
         if thermal == "critical" { throw IEXL3Failure("Let this device cool down.") }
@@ -172,7 +160,7 @@ struct TurnTrial: Codable, Sendable {
             }
             let options = settings(profile, cache: cache, batch: promptBatch, prediction: prediction)
             let model = try Model.identify(folder: folder)
-            let turn = try await DeviceBenchmark.generate(directory: folder, library: library, settings: options,
+            let turn = try await DeviceBenchmark.generate(directory: folder, settings: options,
                                                           message: item.text, limit: limit, replayCaches: replayCaches)
             let end = turn.end
             prefillLogitsHash = turn.prefillLogitsHash
@@ -200,8 +188,8 @@ struct TurnTrial: Codable, Sendable {
             throw IEXL3Failure("Inconsistent generated tokens or timing.")
         }
         let task = prefillOnly ? "prefill" : Workload.languages.contains(name) ? "languages" : "chat"
-        return Self(date: start, build: build, hardware: hardware, operatingSystem: info.operatingSystemVersionString,
-                    platform: platform, simulator: Trial.simulated, thermalStart: thermal, thermalEnd: finish,
+        return Self(date: start, build: build, hardware: Trial.hardware(), operatingSystem: info.operatingSystemVersionString,
+                    platform: "iOS", simulator: Trial.simulated, thermalStart: thermal, thermalEnd: finish,
                     lowPower: low || info.isLowPowerModeEnabled, profile: profile, transferHash: transfer?.hash,
                     revision: result.revision, cacheMiB: cache, actualCacheBytes: result.allocation, round: round,
                     task: task, name: name, textHash: item.text_sha256,

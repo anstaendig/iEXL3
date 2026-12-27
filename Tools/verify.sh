@@ -2,18 +2,12 @@
 set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
-ci=0
-for arg in "$@"; do
-    if [[ "$arg" == "--ci" ]]; then
-        ci=1
-    fi
-done
 python3 Tools/check-comments.py
-Tools/metal.sh macosx
-if [[ "$ci" -eq 1 ]]; then
+if [[ "${1:-}" == --ci ]]; then
+    Tools/metal.sh macosx
     Tools/core-test.sh --cpu-only
 else
-    IEXL3_SKIP_METAL=1 Tools/core-test.sh
+    Tools/core-test.sh
 fi
 swift build -c release
 swift test -c release

@@ -6,37 +6,26 @@
 
 namespace iexl3 {
 void Pager::fillDraft() {
-
-    require(capacity==model.config.experts,"Incomplete prediction cache");
     const u32 bytes=model.config.payload(rate);
-    require(bytes<=stride,"Oversized draft expert");
-
     constexpr u32 workers=6;
-    std::array<std::exception_ptr,workers> errors{};
-    auto readRange=[&](u32 block) {
-        try {
-            std::vector<uint8_t> scratch(bytes);
-            for(u32 e=model.config.experts*block/workers;e<model.config.experts*(block+1)/workers;++e) {
-                auto *ptr=dst[e/slotsPerBank]+size_t(e%slotsPerBank)*stride;
-                const auto key="mtp.layers.0.mlp.experts."+std::to_string(e)+".";
-                std::array<Span,12> parts;
-                u32 count=0;
-                for(const char *proj : {"down_proj","gate_proj","up_proj"}) {
-                    const bool down=*proj=='d';
-                    const auto weight=model.linear(key+proj,down ? model.config.ff : model.config.hidden,down ? model.config.hidden : model.config.ff);
-                    const auto &marker=model.get(key+proj+".mul1");
-                    require(weight.halfBits==rate && marker.bytes==4,"Incompatible draft experts");
-                    for(const auto *t : {&weight.left,&weight.right,&marker,&weight.weight})
-                        parts[count++]=*t;
-                }
-                gatherWeights(parts,{ptr,bytes},scratch);
+    parallel(workers,[&](u32 block) {
+        std::vector<uint8_t> scratch(bytes);
+        for(u32 e=model.config.experts*block/workers;e<model.config.experts*(block+1)/workers;++e) {
+            auto *ptr=dst[e/slotsPerBank]+size_t(e%slotsPerBank)*stride;
+            const auto key="mtp.layers.0.mlp.experts."+std::to_string(e)+".";
+            std::array<Span,12> parts;
+            u32 count=0;
+            for(const char *proj : {"down_proj","gate_proj","up_proj"}) {
+                const bool down=*proj=='d';
+                const auto weight=model.linear(key+proj,down ? model.config.ff : model.config.hidden,down ? model.config.hidden : model.config.ff);
+                const auto &marker=model.get(key+proj+".mul1");
+                require(weight.halfBits==rate && marker.bytes==4,"Incompatible draft experts");
+                for(const auto *t : {&weight.left,&weight.right,&marker,&weight.weight})
+                    parts[count++]=*t;
             }
-        } catch(...) { errors[block]=std::current_exception(); }
-    };
-    auto *read=&readRange;
-    dispatch_apply(workers,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),
-                   ^(size_t i){ (*read)(u32(i)); });
-    for(const auto &error:errors)if(error)std::rethrow_exception(error);
+            gatherWeights(parts,{ptr,bytes},scratch);
+        }
+    });
 }
 void Pager::persistDraft(GPU &gpu) {
     if(!gpu.resident || !gpu.resident->isWriting())return;
@@ -48,7 +37,7 @@ void Pager::persistDraft(GPU &gpu) {
 }
 void Pager::encodeDraft(GPU &gpu,Buffer routes,Buffer x,Buffer output) {
     gpu.launch("draft_routes",grid(1),gpu.config.active,routes,work.tasks);
-    encode(gpu,Run{1},x,output);
+    encodeTile(gpu,Run{1},x,output,{0,gpu.config.active,0,gpu.config.active});
 }
 void Engine::loadDraft(const char *folder,bool nativeHead) {
     const auto before=stats.weights_bytes;
@@ -73,9 +62,9 @@ void Engine::loadDraft(const char *folder,bool nativeHead) {
     const auto rate=source.linear("mtp.layers.0.mlp.experts.0.down_proj",gpu.config.ff,gpu.config.hidden).halfBits;
     require(rate>=4 && rate<=12,"Unsupported MTP expert quantization");
     const u64 budget=gpu.config.experts*alignUp(gpu.config.payload(rate),256);
-    d.pager=std::make_unique<Pager>(gpu,source,1,budget,0,1,rate);
+    d.pager=std::make_unique<Pager>(gpu,source,1,budget,0,rate);
     if(d.pager->isDraftPreloaded()) {
-        if(useShortlist)stats.weights_bytes+=buildScreen(true);
+        if(useShortlist)stats.weights_bytes+=buildScreen();
     } else if(useShortlist) {
 
         Pager *reader=d.pager.get();
@@ -85,7 +74,7 @@ void Engine::loadDraft(const char *folder,bool nativeHead) {
             try { reader->fillDraft(); }
             catch(...) { failure=std::current_exception(); }
         });
-        try { stats.weights_bytes+=buildScreen(false); }
+        try { stats.weights_bytes+=buildScreen(); }
         catch(...) {
             dispatch_group_wait(group,DISPATCH_TIME_FOREVER);
             throw;
@@ -99,9 +88,7 @@ void Engine::loadDraft(const char *folder,bool nativeHead) {
         }
     } else {
         d.pager->fillDraft();
-        if(gpu.resident && gpu.resident->isWriting()) @autoreleasepool {
-            d.pager->persistDraft(gpu);
-        }
+        d.pager->persistDraft(gpu);
     }
     if(gpu.resident) {
         gpu.resident->finish();
@@ -147,7 +134,7 @@ struct Candidates {
     u32 used()const{return std::min(count,always+2*buckets);}
 };
 }
-u64 Engine::buildScreen(bool allowRead) {
+u64 Engine::buildScreen() {
 
     auto &s=draft->screen;
     s.binary=gpu.buffer(64*16);
@@ -163,14 +150,10 @@ u64 Engine::buildScreen(bool allowRead) {
         if(s.pool && s.rank)s.project=gpu.optionalKernel("sieve_project2",256/s.tiles);
     }
     if(!s.project)s.op=gpu.kernel((head.kind?"sieve_dot":"sieve_exl")+std::to_string(head.kind?head.kind:head.rate));
-    if(allowRead && gpu.resident && !gpu.resident->isWriting()) {
-        Buffer signs=gpu.resident->getRaw(0x200u,size_t(gpu.config.vocab)*256);
-        Buffer scale=signs ? gpu.resident->getRaw(0x201u,size_t(gpu.config.vocab)*4) : nil;
-        if(signs && scale) {
-            s.signs=signs;
-            s.scale=scale;
-            return s.signs.length+s.scale.length;
-        }
+    if(gpu.resident) {
+        s.signs=gpu.resident->getRaw(0x200u,size_t(gpu.config.vocab)*256);
+        s.scale=s.signs ? gpu.resident->getRaw(0x201u,size_t(gpu.config.vocab)*4) : nil;
+        if(s.signs && s.scale)return s.signs.length+s.scale.length;
     }
     s.signs=gpu.buffer(gpu.config.vocab*256);
     s.scale=gpu.buffer(gpu.config.vocab*4);
@@ -261,14 +244,13 @@ u32 Engine::shortlist(float *margin,float *confidence,const DraftLookup *input) 
     return first.token;
 }
 
-u32 Engine::propose(u32 token,float *margin,bool fast,float *confidence,const DraftLookup *input) {
+u32 Engine::propose(u32 token,float *margin,float *confidence,const DraftLookup *input) {
     require(draft && valid && stats.position>0 && stats.position+2<=options.context,
             "Prediction needs an MTP session, a prompt and room for two tokens");
     require(!cancelled.load(),"Generation cancelled");
     auto &d=*draft;
     const auto start=timeNow();
     const u32 row=input ? input->row : 0;
-    require(!input || (row<IEXL3_MAX_BLOCK && fast && d.screen.project),"Invalid draft input");
     source.tokenEmbedding(token,static_cast<float *>(d.inputs.contents)+size_t(row)*gpu.config.hidden);
     Run p{1,stats.position-1,options.context};
     valid=false;
@@ -281,10 +263,10 @@ u32 Engine::propose(u32 token,float *margin,bool fast,float *confidence,const Dr
     gpu.launch("route_top8",grid(1),32,w.router,w.routes);
     shared(d.layer,1);
     d.pager->encodeDraft(gpu,w.routes,w.x,w.expert);
-    combine(p,true);
+    combine(p);
     mix(d.mixer,1,true);
     u32 proposed;
-    if(fast && d.screen.signs) {
+    if(d.screen.signs) {
         proposed=shortlist(margin,confidence,input);
         gpu.executionStats.compact_drafts+=d.screen.project!=nil;
     } else {

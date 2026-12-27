@@ -34,16 +34,19 @@ import Testing
             && !HostPolicy.acceptable("evil.example:8080") && !HostPolicy.acceptable("localhost.evil.example") && !HostPolicy.acceptable("[::1"))
 }
 
+private extension Prompt {
+    var question: String? {
+        if case .user(let text) = input { return text }
+        return nil
+    }
+}
+
 private actor Mock: Inference {
     var calls = [String](), lastPrompt: Prompt?, cancelled = 0, active = 0, peak = 0
-    var completed: UInt64?, serial: UInt64 = 0, continued = false, settings: Settings?
+    var serial: UInt64 = 0
     func generate(_ prompt: Prompt, emit: @escaping @Sendable (Piece) -> Bool) async throws -> Usage {
         lastPrompt = prompt
-        continued = Session.continues(from: prompt.continuation, completed: completed,
-                                      current: settings ?? prompt.settings, next: prompt.settings)
-        completed = nil
-        settings = prompt.settings
-        func finish() -> Usage { serial += 1; completed = serial; return Usage(prompt: 7, completion: 4, limited: false, context: serial) }
+        func finish() -> Usage { serial += 1; return Usage(prompt: 7, completion: 4, limited: false, context: serial) }
         switch prompt.input {
         case .user(let text): calls.append(text)
         case .toolResults(let results): calls.append("tool:\(results.map(\.content).joined(separator: ","))")
@@ -161,8 +164,7 @@ private func live(_ body: (Fixture) async throws -> Void) async throws {
         #expect(await f.mock.lastPrompt?.continuation == nil)
         let second = body(#"{"role":"user","content":"clean"},{"role":"assistant","content":"Done"},{"role":"user","content":"next"}"#)
         _ = try await f.json(f.req("/v1/chat/completions", second))
-        let (resumed, continued) = (await f.mock.lastPrompt?.continuation, await f.mock.continued)
-        #expect(resumed == 1 && continued)
+        #expect(await f.mock.lastPrompt?.continuation == 1)
         _ = try await f.json(f.req("/v1/chat/completions", second))
         #expect(await f.mock.lastPrompt?.continuation == nil)
         _ = try await f.json(f.req("/v1/chat/completions", body(#"{"role":"user","content":"clean"}"#)))
@@ -203,8 +205,8 @@ private func live(_ body: (Fixture) async throws -> Void) async throws {
         #expect(await f.api.queue.counts.1 == 1)
         other.task.cancel()
         try await queued.value
-        let (last, rebuilt) = (await f.mock.lastPrompt, await !f.mock.continued)
-        #expect(last?.question == "next" && last?.continuation == nil && rebuilt)
+        let last = await f.mock.lastPrompt
+        #expect(last?.question == "next" && last?.continuation == nil)
     }
 }
 

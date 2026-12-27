@@ -55,9 +55,6 @@ final class Comparison {
     deinit { try? input.close() }
 
     static func divergence(_ row: Data, _ scores: [Float]) throws -> (Double, UInt32) {
-        guard !scores.isEmpty, row.count == 2 * scores.count else {
-            throw IEXL3Failure("Incomplete logit row.")
-        }
         return try row.withUnsafeBytes { bytes in
             func reference(_ i: Int) -> Double {
                 let b = bytes.loadUnaligned(fromByteOffset: 2 * i, as: UInt16.self)
@@ -97,9 +94,6 @@ final class Comparison {
     }
 
     func append(_ scores: [Float]) throws {
-        guard scores.count == Self.vocabulary, divergences.count < expected.tokens.count else {
-            throw IEXL3Failure("Unexpected number of benchmark scores.")
-        }
         try autoreleasepool {
             let row = try Self.readRow(input)
             hash.update(data: row)

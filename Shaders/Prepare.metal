@@ -15,12 +15,6 @@ inline void decode_pair(device const uint *tile,uint i,uint rate,thread float4 &
     case 8: laneWeights<8>(tile,i,a,b); break;
     case 10: laneWeights<10>(tile,i,a,b); break;
     case 12: laneWeights<12>(tile,i,a,b); break;
-    case 16: {
-        uint x=tile[2*i],y=tile[2*i+1],prev=tile[(2*i+63)&63];
-        a=float4(code((prev<<8)|(x>>24)),code(x>>16),code(x>>8),code(x));
-        b=float4(code((x<<8)|(y>>24)),code(y>>16),code(y>>8),code(y));
-        break;
-    }
     default:
         #pragma clang loop unroll(full)
         for(uint j=0;j<4;j++) {
@@ -121,9 +115,5 @@ kernel void pack_resident(device const half *in [[buffer(0)]], device uint *out 
             if(!lane){out[first+4]=lo;out[first+5]=hi;}
         }
     }
-}
-kernel void decode_check(device const uint *w [[buffer(0)]],device float *out [[buffer(1)]],
-    constant uint &bits2 [[buffer(2)]],uint i [[thread_position_in_grid]]) {
-    out[i]=float(code(window(w,bits2*4,(i+1)*bits2/2)));
 }
 kernel void code_check(device float *out [[buffer(0)]],uint i [[thread_position_in_grid]]) {out[i]=code(i);}

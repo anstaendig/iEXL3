@@ -131,9 +131,8 @@ void Engine::route(u32 i,const Run &p,bool record) {
                    ForecastIndex{i,forecastRows},forecastHistory,forecastPending);
     else gpu.launch("route_top8",grid(n),32,w.router,w.routes);
 }
-void Engine::combine(const Run &p,bool projected) {
+void Engine::combine(const Run &p) {
     const u32 n=p.batch;
-    if(!projected) pager->encode(gpu,p,w.x,w.expert);
     gpu.launch("moe_combine",grid(n*gpu.config.hidden/128),128,w.expert,w.routes,w.shared,w.sharedGate,w.inject,w.streams);
 }
 void Engine::predict(u32 layer,u32 batch) {
@@ -150,7 +149,6 @@ void Engine::pipelined(const Run &p,LateRow *late) {
     route(0,p);
     Command previous=nil, predPrev=nil;
     const bool lookahead=forecastHistory!=nil;
-    bool issued=false;
     Command following=nil;
     auto guessPtr=[&](u32 layer) {
         return static_cast<const Route *>(w.guesses.contents)+size_t(layer&1)*IEXL3_MAX_BLOCK*Active;
@@ -162,10 +160,8 @@ void Engine::pipelined(const Run &p,LateRow *late) {
             if(predPrev) {
                 gpu.wait(predPrev);
                 predPrev=nil;
-                if(lookahead && i && !issued)
-                    pager->forecast(i,guessPtr(i),p.batch);
+                pager->forecast(i,guessPtr(i),p.batch);
             }
-            issued=false;
 
             if(lookahead && i+1<gpu.config.layers) {
                 gpu.begin();
@@ -181,7 +177,7 @@ void Engine::pipelined(const Run &p,LateRow *late) {
             const u64 ticket=more ? gpu.gate() : 0;
             gpu.begin(ticket);
             pager->encodeTile(gpu,p,w.x,w.expert,{},true);
-            combine(p,true);
+            combine(p);
             if(more)route(i+1,p,lookahead);
             if(ticket)following=gpu.commit();
             if(previous) { gpu.wait(previous); previous=nil; }
@@ -194,7 +190,6 @@ void Engine::pipelined(const Run &p,LateRow *late) {
                 gpu.wait(pred);
                 pred=nil;
                 pager->forecast(i+1,guessPtr(i+1),p.batch);
-                issued=true;
             }
             previous=cached;
             predPrev=pred;
@@ -210,7 +205,6 @@ void Engine::pipelined(const Run &p,LateRow *late) {
             throw;
         }
     }
-    if(predPrev)gpu.wait(predPrev);
     if(previous)gpu.wait(previous);
     if(lookahead)forecastRows+=p.batch;
 }
@@ -237,7 +231,6 @@ void Engine::serviceCache() {
             cacheState=CacheState::ready;
             return;
         }
-        drop=0;
     } else {
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
 
@@ -283,19 +276,7 @@ void Engine::embed(const u32 *ids,u32 offset,u32 n,u32 ready) {
     };
     if(ready==n)return;
     if(ready+1==n)embed(ready);
-    else {
-        std::exception_ptr failure;
-        std::mutex guard;
-        auto load=[&](size_t i) {
-            try { embed(i); } catch(...) {
-                std::lock_guard lock(guard);
-                if(!failure)failure=std::current_exception();
-            }
-        };
-        auto *fn=&load;
-        dispatch_apply(n-ready,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*fn)(i+ready); });
-        if(failure)std::rethrow_exception(failure);
-    }
+    else parallel(n-ready,[&](u32 i) { embed(i+ready); });
 }
 void Engine::startRow(const u32 *ids,u32 row,LateRow &late) {
     const u32 hidden=gpu.config.hidden;
@@ -332,7 +313,7 @@ void Engine::finishTile(const u32 *ids,u32 n,float *out,bool all,bool last,const
 }
 u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,u64 budget,u32 ready) {
     if(draft && draft->proposedFor!=ids[0])draft->proposedFor=gpu.config.vocab;
-    if(rows<=IEXL3_MAX_BLOCK && (options.flags & (IEXL3_PIPELINE|IEXL3_LOOKAHEAD))) {
+    if(rows<=IEXL3_MAX_BLOCK) {
         Run p{rows,stats.position,options.context};
         p.saveFirst=verifying ? rows-1 : 0;
         LateRow late;
@@ -345,8 +326,7 @@ u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,
         return rows;
     }
     const u32 base=stats.position,step=options.batch;
-    const bool streaming=(options.flags&IEXL3_STREAM_PREFILL) && rows>IEXL3_MAX_BLOCK;
-    const bool overlap=streaming && (options.flags&IEXL3_LOOKAHEAD) && options.forecast_depth;
+    const bool overlap=(options.flags&IEXL3_LOOKAHEAD) && options.forecast_depth;
     PromptTiles tiles(w,*pager,draft.get());
     const bool stage=gpu.a20Pro && gpu.config.legacy() && !vision && !verifying &&
                      gpu.config.pleWidth==gpu.config.hidden && MemoryPlan::stageRoutes(step,rows);
@@ -360,7 +340,7 @@ u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,
     stats.prompt_window=std::max(stats.prompt_window,rows);
 
     std::unique_ptr<Pager::Window> window;
-    if(count>1 || (rows>=128 && streaming))window=std::make_unique<Pager::Window>(*pager,rows);
+    if(count>1 || rows>=128)window=std::make_unique<Pager::Window>(*pager,rows);
     PromptCommands commands[2];
     auto drain=[&](){ commands[0].drain(gpu); commands[1].drain(gpu); };
     for(u32 i=0;i<gpu.config.layers;i++)for(u32 part=0;part<count;part++) @autoreleasepool {
@@ -411,22 +391,15 @@ u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,
             current.submitFront(gpu);
         }
         const auto *routes=static_cast<const Route *>(w.routes.contents);
-        try {
-            if(streaming) {
-                pager->prepare(i,routes,n,[&](std::span<const Work::Tile> group){
-                    if(cancelled.load()) throw std::runtime_error("Generation cancelled");
-                    if(!staged)gpu.begin();
-                    for(const auto &tile:group)pager->encodeTile(gpu,p,w.x,w.expert,tile);
-                    if(!staged)current.submitExperts(gpu);
-                },overlap ? &primed : nullptr,false,window.get());
-            } else pager->prepare(i,routes,n);
-            if(!overlap || finalLayer)drain();
-        } catch(...) {
-            gpu.discard();
-            throw;
-        }
+        pager->prepare(i,routes,n,[&](std::span<const Work::Tile> group){
+            if(cancelled.load()) throw std::runtime_error("Generation cancelled");
+            if(!staged)gpu.begin();
+            for(const auto &tile:group)pager->encodeTile(gpu,p,w.x,w.expert,tile);
+            if(!staged)current.submitExperts(gpu);
+        },overlap ? &primed : nullptr,false,window.get());
+        if(!overlap || finalLayer)drain();
         if(!staged)gpu.begin();
-        combine(p,streaming);
+        combine(p);
         if(i+1==gpu.config.layers) {
             const bool last=observer.done+(offset+n)*gpu.config.layers==observer.total;
             finishTile(ids+offset,n,(all && out)?out+size_t(offset)*gpu.config.vocab:out,all,last,observer);
@@ -488,8 +461,7 @@ void Engine::eval(const u32 *ids,size_t n,float *out,size_t count,bool all,IEXL3
         const u32 remaining=u32(n)-start;
         u32 length=std::min(step,remaining);
         u64 budget=0;
-        if(remaining>step && (options.flags&IEXL3_STREAM_PREFILL) &&
-           !(options.flags&IEXL3_SERIAL_PREFILL) && !memoryPressure) {
+        if(remaining>step && !(options.flags&IEXL3_SERIAL_PREFILL) && !memoryPressure) {
             const u64 used=gpu.device.currentAllocatedSize;
             const u64 space=memoryCeiling>used ? memoryCeiling-used : 0;
             const u64 room=std::min(space,iexl3_available_memory());
@@ -530,10 +502,6 @@ void Engine::setPresencePenalty(float penalty,const u32 *seen,size_t count) {
 }
 template<class C>
 u32 Engine::verifyBlock(const u32 *ids,u32 n,u32 ready,float temp,float topP,u32 topK,u64 &seed,u32 *out,C constraint) {
-    require((options.flags&IEXL3_VERIFY_PAIR) && valid && stats.position,
-            "Verification needs an enabled session and a prompt");
-    require(n>=2 && n<=IEXL3_MAX_BLOCK && n<=options.batch && (n<3 || stats.prediction_width>=n),
-            "Unsupported verification width");
     const u32 before=prev;
     verifying=true;
     try {
@@ -656,16 +624,15 @@ u32 Engine::advance(u32 token,u32 limit,float temp,float topP,u32 topK,u64 &seed
     const float firstGate=compact ? .38f : .70f,extension=compact ? .88f : .83f,keep=compact ? .65f : .80f;
     float margin=0, confidence=1;
     u32 ids[IEXL3_MAX_BLOCK]={token,0};
-    const bool stage=compact && !vision && !(options.flags&IEXL3_SERIAL_PREFILL) &&
-                     (options.flags&(IEXL3_LOOKAHEAD|IEXL3_PIPELINE)) && width<=options.batch && width<=w.capacity;
+    const bool stage=compact && width<=w.capacity;
     u32 ready=0;
     auto predictRow=[&](u32 i,float *edge,float *prob) {
         const auto id=ids[i];
-        if(!stage)return propose(id,edge,true,prob);
+        if(!stage)return propose(id,edge,prob);
         const auto last=i ? ids[i-1] : prev;
         const auto older=i>1 ? ids[i-2] : (i ? prev : prev2);
         const DraftLookup input{i,id,last,older};
-        const auto next=propose(id,edge,true,prob,&input);
+        const auto next=propose(id,edge,prob,&input);
         ready=i+1;
         return next;
     };
@@ -727,28 +694,13 @@ u32 Engine::advance(u32 token,u32 limit,float temp,float topP,u32 topK,u64 &seed
     if(used==n)out[used-1]=draw(temp,topP,topK,seed,constraint);
     return used;
 }
-
-template u32 Engine::draw(float,float,u32,u64 &,std::nullptr_t);
-template u32 Engine::verifyBlock(const u32 *,u32,u32,float,float,u32,u64 &,u32 *,std::nullptr_t);
 }
 
 struct IEXL3 { std::unique_ptr<iexl3::Engine> engine; };
-template<class F> static int guarded(IEXL3Error *err,F body) {
-    @autoreleasepool {
-        if(err)err->text[0]=0;
-        try { body();return 0; }
-        catch(const std::exception &e) {
-            if(err)std::snprintf(err->text,sizeof(err->text),"%s",e.what());
-        } catch(...) {
-            if(err)std::snprintf(err->text,sizeof(err->text),"Unexpected inference failure");
-        }
-        return 1;
-    }
-}
+using iexl3::guarded;
 extern "C" {
 IEXL3Options iexl3_defaults(void) {
-    return {4096,0,0,0,IEXL3_BYPASS_FILE_CACHE|IEXL3_PIPELINE|IEXL3_LOOKAHEAD|
-            IEXL3_PAGE_IO|IEXL3_STREAM_PREFILL|IEXL3_AUTO_HEAD,1,6};
+    return {4096,0,0,0,IEXL3_BYPASS_FILE_CACHE|IEXL3_LOOKAHEAD,6};
 }
 int iexl3_plan(IEXL3Options opts,uint32_t rate,uint32_t head,uint64_t available,IEXL3Plan *result,IEXL3Error *err) {
     return guarded(err,[&](){
@@ -792,8 +744,7 @@ void iexl3_clear_cancel(IEXL3 *h) { if(h)h->engine->cancelled.store(false); }
 void iexl3_prepare_reply(IEXL3 *h) { if(h)h->engine->prepareReply(); }
 void iexl3_finish_reply(IEXL3 *h) { if(h)h->engine->finishReply(); }
 int iexl3_request_cache_reduction(IEXL3 *h) {
-    if(!h || !h->engine->requestCacheReduction())return 1;
-    return 0;
+    return !h || !h->engine->requestCacheReduction();
 }
 int iexl3_service_cache(IEXL3 *h,IEXL3Error *err) {
     return guarded(err,[&]{iexl3::require(h,"No model");h->engine->serviceCache();});

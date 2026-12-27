@@ -33,9 +33,7 @@ inline void attend(GPU &gpu,Buffer q,Buffer kv,Buffer selected,Buffer partial,co
         if(auto prompt=gpu.optionalKernel("qsa_prompt",32))
             return gpu.launch(prompt,grid(gpu.config.attentionHeads/heads,p.batch),32,q,kv,selected,partial,p);
     }
-    const auto name=bits==4 ? (heads==4 ? "qsa_attention_4_k4" : heads==2 ? "qsa_attention_2_k4" : "qsa_attention_1_k4") :
-                    bits==8 ? (heads==4 ? "qsa_attention_4_k8" : heads==2 ? "qsa_attention_2_k8" : "qsa_attention_1_k8") :
-                              (heads==4 ? "qsa_attention_4" : heads==2 ? "qsa_attention_2" : "qsa_attention_1");
-    gpu.launch(name,grid(gpu.config.attentionHeads/heads,p.batch,p.splits),32,q,kv,selected,partial,p);
+    const auto name="qsa_attention_"+std::to_string(heads)+(bits==16 ? "" : "_k"+std::to_string(bits));
+    gpu.launch(gpu.kernel(name),grid(gpu.config.attentionHeads/heads,p.batch,p.splits),32,q,kv,selected,partial,p);
 }
 }

@@ -169,7 +169,7 @@ static inline void cached_select(device const uint *scores,device uint *ids,cons
       uint t,uint lane,uint group,threadgroup uint2 *sums) {
     constexpr uint S=W/32;
     uint count=(p.position+t+1)/4;
-    if(count<=512 || count>W*N) return;
+    if(count<=512) return;
     device const uint *s=scores+t*((p.context+3)/4);
     uint start=group*(32*N), stop=min(start+32*N,count);
     uint keys[N];

@@ -183,7 +183,6 @@ package actor Server {
     private var stopped = false
     private let ready = AsyncThrowingStream<UInt16, Error>.makeStream()
     private let finished = AsyncThrowingStream<Void, Error>.makeStream()
-    private var connections = 0
 
     init(api: OpenAIAPI, host: NWEndpoint.Host = .ipv4(.loopback), port: NWEndpoint.Port = .any) throws {
         self.api = api
@@ -220,13 +219,11 @@ package actor Server {
     }
 
     private func accept(_ connection: NWConnection) {
-        guard !stopped, connections < 64 else { connection.cancel(); return }
-        connections += 1
+        guard !stopped, clients.count < 64 else { connection.cancel(); return }
         let id = UUID()
         clients[id] = Task {
             await Client(socket: connection).run(api)
             clients[id] = nil
-            connections -= 1
         }
     }
 

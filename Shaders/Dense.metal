@@ -88,26 +88,13 @@ kernel void IEXL3_ENTRY(NM)(device const uint *w [[buffer(0)]],device const floa
     float4 val=dotrows<BITS,ROWS>(w,x+g.y*p.k,p.k,n,lane); \
     if(!lane){y[g.y*p.first+n]=val.x; if(ROWS>1)y[p.first+n]=val.y; if(ROWS>2)y[2*p.first+n]=val.z; if(ROWS>3)y[3*p.first+n]=val.w;} \
 }
-GEMV(gemv4,4,1)
-GEMV(gemv5,5,1)
-GEMV(gemv6,6,1)
-GEMV(gemv8,8,1)
-GEMV(gemv16,16,1)
-GEMV(gemv_pair4,4,2)
-GEMV(gemv_triple4,4,3)
-GEMV(gemv_quad4,4,4)
-GEMV(gemv_pair5,5,2)
-GEMV(gemv_triple5,5,3)
-GEMV(gemv_quad5,5,4)
-GEMV(gemv_pair6,6,2)
-GEMV(gemv_triple6,6,3)
-GEMV(gemv_quad6,6,4)
-GEMV(gemv_pair8,8,2)
-GEMV(gemv_triple8,8,3)
-GEMV(gemv_quad8,8,4)
-GEMV(gemv_pair16,16,2)
-GEMV(gemv_triple16,16,3)
-GEMV(gemv_quad16,16,4)
+#define GEMV_ROWS(BITS) \
+    GEMV(gemv##BITS,BITS,1) GEMV(gemv_pair##BITS,BITS,2) GEMV(gemv_triple##BITS,BITS,3) GEMV(gemv_quad##BITS,BITS,4)
+GEMV_ROWS(4)
+GEMV_ROWS(5)
+GEMV_ROWS(6)
+GEMV_ROWS(8)
+GEMV_ROWS(16)
 
 template<uint Bits>
 static inline void matmul(device const uint *w,device const float *x,device float *y,constant Meta &p,
@@ -207,26 +194,12 @@ kernel void IEXL3_ENTRY(hc_out_##MODE##BITS)(device const uint *up [[buffer(0)]]
     uint i [[thread_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) { \
     hcOut<BITS,ROWS>(up,low,norm,out,i/32,lane); \
 }
-HC_VARIANT(4,,1)
-HC_VARIANT(5,,1)
-HC_VARIANT(6,,1)
-HC_VARIANT(8,,1)
-HC_VARIANT(16,,1)
-HC_VARIANT(4,pair,2)
-HC_VARIANT(4,triple,3)
-HC_VARIANT(4,quad,4)
-HC_VARIANT(5,pair,2)
-HC_VARIANT(5,triple,3)
-HC_VARIANT(5,quad,4)
-HC_VARIANT(6,pair,2)
-HC_VARIANT(6,triple,3)
-HC_VARIANT(6,quad,4)
-HC_VARIANT(8,pair,2)
-HC_VARIANT(8,triple,3)
-HC_VARIANT(8,quad,4)
-HC_VARIANT(16,pair,2)
-HC_VARIANT(16,triple,3)
-HC_VARIANT(16,quad,4)
+#define HC_ROWS(BITS) HC_VARIANT(BITS,,1) HC_VARIANT(BITS,pair,2) HC_VARIANT(BITS,triple,3) HC_VARIANT(BITS,quad,4)
+HC_ROWS(4)
+HC_ROWS(5)
+HC_ROWS(6)
+HC_ROWS(8)
+HC_ROWS(16)
 
 template<uint Bits, uint Rows>
 static inline void projectedRow(device const uint *w, device const float *x, device float *y,

@@ -4,9 +4,7 @@
 #include "ShardHeader.hpp"
 #include "include/iEXL3.h"
 #include <cerrno>
-#include <dispatch/dispatch.h>
 #include <fcntl.h>
-#include <mutex>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -42,21 +40,14 @@ void File::read(void *dst, u64 offset, size_t count) const {
     }
 }
 void gatherWeights(std::span<const Span> parts,std::span<uint8_t> output,std::span<uint8_t> scratch) {
-    require(!parts.empty(),"Missing weight spans");
     const auto *file=parts.front().file;
     u64 lo=parts.front().offset,hi=0;
-    size_t remaining=output.size();
     bool same=true;
     for(const auto &part:parts) {
-        require(part.file && part.bytes && part.bytes<=remaining &&
-                part.offset<=part.file->length && part.bytes<=part.file->length-part.offset,
-                "Invalid weight span");
         lo=std::min(lo,part.offset);
         hi=std::max(hi,part.offset+part.bytes);
-        remaining-=part.bytes;
         same&=part.file==file;
     }
-    require(!remaining,"Incomplete weight spans");
     const bool packed=same && hi-lo==output.size() && scratch.size()>=output.size();
     if(packed)file->read(scratch.data(),lo,output.size());
     for(const auto &part:parts) {
@@ -73,68 +64,80 @@ void Tensor::floats(float *out, size_t count) const {
     for (size_t i = 0; i < count; ++i)
         out[i] = type == "BF16" ? bf16(buf[i]) : float(std::bit_cast<f16>(buf[i]));
 }
-void Expert::load(void *dst,u32 part,u32 total) const {
+void Expert::load(void *dst) const {
     auto *p = static_cast<uint8_t *>(dst);
     if(prefix%4) {
-        require(total==1 && count==1,"Unexpected expert alignment");
+        require(count==1,"Unexpected expert alignment");
         piece[0].load(p);
         std::memmove(p+(prefix&~3u),p+prefix,piece[0].bytes-prefix);
         return;
     }
-    if(total>1) {
-        if(count==1) {
-            const Span &s=piece[0];
-
-            auto cut=[&](u32 i){
-                return i==0 ? s.offset : i==total ? s.offset+s.bytes :
-                    alignUp(s.offset+(s.bytes*i)/total,4096);
-            };
-            const u64 start=cut(part),end=cut(part+1);
-            s.file->read(p+(start-s.offset),start,end-start);
-            return;
-        }
-        if(part) return;
-    }
     for (u32 i = 0; i < count; ++i) { piece[i].load(p); p += piece[i].bytes; }
 }
-static NSDictionary *dictionary(NSData *data) {
-    require(data != nil, "Missing model metadata");
+NSDictionary *dictionary(NSData *data) {
     id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     require([obj isKindOfClass:NSDictionary.class], "Malformed model JSON");
     return (NSDictionary *)obj;
 }
-static u64 number(id v) {
+u64 number(id v) {
     require([v isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)v) != CFBooleanGetTypeID() &&
             [v longLongValue] >= 0 &&
             [v doubleValue] == double([v unsignedLongLongValue]), "Invalid tensor dimension or offset");
     return [v unsignedLongLongValue];
 }
+std::string readConfig(const std::string &folder) {
+    File file(folder+"/config.json");
+    require(file.length<=1024*1024,"Oversized config.json");
+    std::string json(file.length,'\0');
+    file.read(json.data(),0,json.size());
+    return json;
+}
+NSMutableData *shardHeader(const File &file) {
+    u64 header = 0;
+    file.read(&header, 0, 8);
+    require(header > 1 && header <= (32ull << 20) && header <= file.length-8, "Invalid safetensors header length");
+    NSMutableData *data = [NSMutableData dataWithLength:header];
+    file.read(data.mutableBytes, 8, header);
+    return data;
+}
+static Tensor tensorRecord(const File &file, u64 base, std::string_view type, auto dims, u64 a, u64 b) {
+    require(a <= b && b <= file.length - base, "Tensor lies outside its shard");
+    Tensor t;
+    t.file = &file; t.offset = base + a; t.bytes = b - a; t.type = type;
+    u64 size = t.type == "F16" || t.type == "BF16" || t.type == "I16" ? 2 :
+               t.type == "I64" ? 8 : t.type == "I32" || t.type == "F32" ? 4 : 0;
+    require(size != 0, "Unsupported safetensors dtype " + t.type);
+    for(u64 x:dims) {
+        require(x <= (1ull << 30) && (!x || size <= file.length / x), "Oversized tensor");
+        t.dims.push_back(u32(x)); size *= x;
+    }
+    require(size == t.bytes, "Tensor length mismatch");
+    return t;
+}
+Tensor tensorRecord(const File &file, u64 base, NSString *name, NSDictionary *desc) {
+    require([desc isKindOfClass:NSDictionary.class] && name.length < 256, "Invalid tensor record");
+    NSArray *span = desc[@"data_offsets"], *shape = desc[@"shape"];
+    NSString *dtype = desc[@"dtype"];
+    require([span isKindOfClass:NSArray.class] && span.count == 2 &&
+            [shape isKindOfClass:NSArray.class] && shape.count <= 5 &&
+            [dtype isKindOfClass:NSString.class], "Invalid tensor descriptor");
+    u64 a = number(span[0]), b = number(span[1]);
+    std::array<u64,5> dims{};
+    size_t rank=0;
+    for (id dim in shape)dims[rank++]=number(dim);
+    return tensorRecord(file,base,dtype.UTF8String,std::span(dims).first(rank),a,b);
+}
 bool Checkpoint::loadShard(const std::string &path,bool compact) {
     File *file = files.emplace_back(std::make_unique<File>(path)).get();
     file->index = u32(files.size()-1);
-    u64 header = 0;
-    file->read(&header, 0, 8);
-    require(header > 1 && header <= (32ull << 20) && header <= file->length-8, "Invalid safetensors header length");
-    const u64 base = header + 8;
     @autoreleasepool {
-        NSMutableData *data = [NSMutableData dataWithLength:header];
-        file->read(data.mutableBytes, 8, header);
-        auto record=[&](std::string_view name, std::string_view type, auto dims, u64 a, u64 b) {
-            require(a <= b && b <= file->length - base, "Tensor lies outside its shard");
-            Tensor t;
-            t.file = file; t.offset = base + a; t.bytes = b - a; t.type = type;
-            u64 size = t.type == "F16" || t.type == "BF16" || t.type == "I16" ? 2 :
-                       t.type == "I64" ? 8 : t.type == "I32" || t.type == "F32" ? 4 : 0;
-            require(size != 0, "Unsupported safetensors dtype " + t.type);
-            for(u64 x:dims) {
-                require(x <= (1ull << 30) && (!x || size <= file->length / x), "Oversized tensor");
-                t.dims.push_back(u32(x)); size *= x;
-            }
-            require(size == t.bytes, "Tensor length mismatch");
+        NSMutableData *data = shardHeader(*file);
+        const u64 base = data.length + 8;
+        auto record=[&](std::string_view name, Tensor t) {
             require(tensors.emplace(name, std::move(t)).second, "Duplicate tensor");
         };
         if(compact) {
-            ShardHeader table({static_cast<const char *>(data.bytes),size_t(header)},config);
+            ShardHeader table({static_cast<const char *>(data.bytes),data.length},config);
             if(!table.scan(file->length-base))return false;
             for(const auto &item:table.experts) {
                 Expert &e=experts[item.key];
@@ -145,25 +148,14 @@ bool Checkpoint::loadShard(const std::string &path,bool compact) {
                 e.count=1;
             }
             for(const auto &t:table.tensors)
-                record(t.name,t.type,std::span(t.dims).first(t.rank),t.first,t.limit);
+                record(t.name,tensorRecord(*file,base,t.type,std::span(t.dims).first(t.rank),t.first,t.limit));
             return true;
         }
         NSDictionary *meta = dictionary(data);
         require(meta.count < 150000, "Too many tensor entries");
         for (NSString *name in meta) {
             if ([name isEqualToString:@"__metadata__"] || [name hasPrefix:@"model.visual."]) continue;
-            NSDictionary *desc = meta[name];
-            require([desc isKindOfClass:NSDictionary.class] && name.length < 256, "Invalid tensor record");
-            NSArray *span = desc[@"data_offsets"], *shape = desc[@"shape"];
-            NSString *dtype = desc[@"dtype"];
-            require([span isKindOfClass:NSArray.class] && span.count == 2 &&
-                    [shape isKindOfClass:NSArray.class] && shape.count <= 5 &&
-                    [dtype isKindOfClass:NSString.class], "Invalid tensor descriptor");
-            u64 a = number(span[0]), b = number(span[1]);
-            std::array<u64,5> dims{};
-            size_t rank=0;
-            for (id dim in shape)dims[rank++]=number(dim);
-            record(name.UTF8String,dtype.UTF8String,std::span(dims).first(rank),a,b);
+            record(name.UTF8String,tensorRecord(*file,base,name,meta[name]));
         }
     }
     return true;
@@ -188,18 +180,7 @@ void Checkpoint::loadPackedTable(const std::string &path) {
     add("layer_multipliers","I64",{3},24);
     for(u32 i=0;i<128;i++)add("shard_"+std::to_string(i)+".ng4","I16",
                                 {1250028,33},1250028ull*ng4::Output);
-    require(offset==file->length,"Invalid packed n-gram offsets");
     packedTable=true;
-}
-static bool sections(id value) {
-    if(![value isKindOfClass:NSArray.class] || [value count]!=3) return false;
-    const long long expected[]={11,11,10};
-    for(NSUInteger i=0;i<3;i++) {
-        id n=value[i];
-        if(![n isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)n)==CFBooleanGetTypeID() ||
-           [n doubleValue]!=double(expected[i]) || strcmp([n objCType],@encode(double))==0) return false;
-    }
-    return true;
 }
 ModelConfig ModelConfig::parse(std::string_view json) {
     auto root=dictionary([NSData dataWithBytes:json.data() length:json.size()]);
@@ -274,7 +255,7 @@ ModelConfig ModelConfig::parse(std::string_view json) {
             [rope[@"rope_theta"] isEqual:@10000000] && [rope[@"partial_rotary_factor"] isEqual:@0.25] &&
             [t[@"partial_rotary_factor"] isEqual:@0.25] &&
             (!rope[@"mrope_interleaved"] || rope[@"mrope_interleaved"]==(__bridge id)kCFBooleanTrue) &&
-            (!rope[@"mrope_section"] || sections(rope[@"mrope_section"])),"Unsupported rotary parameters");
+            (!rope[@"mrope_section"] || [rope[@"mrope_section"] isEqual:@[@11,@11,@10]]),"Unsupported rotary parameters");
     NSArray *types=t[@"layer_types"];
     require([types isKindOfClass:NSArray.class] && types.count==c.layers,"Invalid layer_types length");
     for(u32 i=0;i<c.layers;i++)
@@ -283,21 +264,15 @@ ModelConfig ModelConfig::parse(std::string_view json) {
     return c;
 }
 static ModelConfig readModelConfig(const std::string &path) {
-    @autoreleasepool {
-        File file(path+"/config.json");
-        require(file.length<=1024*1024,"Oversized config.json");
-        std::string json(file.length,'\0');
-        file.read(json.data(),0,json.size());
-        return ModelConfig::parse(json);
-    }
+    @autoreleasepool { return ModelConfig::parse(readConfig(path)); }
 }
-Checkpoint::Checkpoint(const std::string &path,Reader reader) : config(readModelConfig(path)) {
+Checkpoint::Checkpoint(const std::string &path) : config(readModelConfig(path)) {
     @autoreleasepool {
         NSString *dir = [NSString stringWithUTF8String:path.c_str()];
         auto *items = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
         NSArray *ordered = [items sortedArrayUsingSelector:@selector(compare:)];
 
-        bool compact=reader!=Reader::json;
+        bool compact=true;
         for(;;) {
             bool complete=true;
             if(compact)experts.resize(config.layers*config.experts);
@@ -316,15 +291,8 @@ Checkpoint::Checkpoint(const std::string &path,Reader reader) : config(readModel
                 }
             }
             if(complete)break;
-            require(reader!=Reader::compact,"Unexpected safetensors header layout");
             compact=false;
             tensors.clear();experts.clear();files.clear();expertHalfBits=0;packedTable=false;
-        }
-        if(compact) {
-            require(std::all_of(experts.begin(),experts.end(),[](const auto &e){return e.count==1;}),
-                    "Missing packed expert");
-            for(const auto &pair:tensors)
-                require(pair.first.find(".experts.")==std::string::npos,"Duplicate expert record");
         }
         indexExperts();
         indexEmbeddings();
@@ -382,15 +350,15 @@ void Checkpoint::indexExperts() {
             else ex.piece[ex.count++] = span;
         }
     }
-    slotBytes = expertBytes = config.payload(expertHalfBits);
-    for(auto &expert:experts) expert.ioBytes=expertBytes;
+    slotBytes = config.payload(expertHalfBits);
+    for(auto &expert:experts) expert.ioBytes=slotBytes;
 }
-void Checkpoint::alignExperts(bool realign) {
+void Checkpoint::alignExperts() {
 
     constexpr u32 page=4096;
     for(auto &e : experts) {
         auto &s=e.piece[0];
-        if(e.count!=1 || (s.offset%4 && !realign))continue;
+        if(e.count!=1)continue;
         const u32 prefix=s.offset%page;
         const u64 bytes=alignUp(s.bytes+prefix,page);
         if(s.offset-prefix+bytes>s.file->length)continue;
@@ -469,17 +437,6 @@ void Checkpoint::lexicalRows(u32 id,u32 prev,u32 prev2,float *ple,u32 lanes) con
         for(u32 h=0;h<16;++h)load(h);
         return;
     }
-    std::exception_ptr failure;
-    std::mutex guard;
-    const auto readLane=[&](u32 lane) {
-        try { for(u32 h=lane;h<16;h+=lanes)load(h); }
-        catch(...) {
-            std::lock_guard lock(guard);
-            if(!failure)failure=std::current_exception();
-        }
-    };
-    const auto *run=&readLane;
-    dispatch_apply(lanes,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t lane) { (*run)(u32(lane)); });
-    if(failure)std::rethrow_exception(failure);
+    parallel(lanes,[&](u32 lane) { for(u32 h=lane;h<16;h+=lanes)load(h); });
 }
 }

@@ -101,15 +101,7 @@ kernel void IEXL3_ENTRY(trellis_mv_##MODE##RATE)(device const uint *tiles [[buff
     trellisRow<RATE,PAIR>(tiles,x,out,p,g,lane); \
 }
 #define TRELLIS_MV(RATE) TRELLIS_VARIANT(RATE,,1) TRELLIS_VARIANT(RATE,pair,2) TRELLIS_VARIANT(RATE,triple,3) TRELLIS_VARIANT(RATE,quad,4)
-TRELLIS_MV(4)
-TRELLIS_MV(5)
-TRELLIS_MV(6)
-TRELLIS_MV(7)
 TRELLIS_MV(8)
-TRELLIS_MV(9)
-TRELLIS_MV(10)
-TRELLIS_MV(11)
-TRELLIS_MV(12)
 
 template<uint Rate,uint B,bool Down,bool Exact=false>
 static inline void dotTile(device const uint *tiles, device const float *x, thread float2 (&sums)[B],
@@ -477,12 +469,4 @@ kernel void IEXL3_ENTRY(sieve_exl##RATE)(device const uint *tiles [[buffer(0)]],
     uint block=(pages[g.y]*128-p.kind)/16+g.x; \
     trellisRow<RATE,1>(tiles,x,out,p,uint2(block,0),lane); \
 }
-SHORT_TRELLIS(4)
-SHORT_TRELLIS(5)
-SHORT_TRELLIS(6)
-SHORT_TRELLIS(7)
 SHORT_TRELLIS(8)
-SHORT_TRELLIS(9)
-SHORT_TRELLIS(10)
-SHORT_TRELLIS(11)
-SHORT_TRELLIS(12)

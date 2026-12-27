@@ -40,7 +40,6 @@ private final class LaunchProgress {
 
 @MainActor
 private struct LabView: View {
-    private static let reference = Trial.documentRoot.appendingPathComponent("reference.bf16")
     private static let cacheSizes = [512, 768, 1024, 1536, 2048, 2304, 2560, 3008, 3072, 4096, 4608, 5120]
     private static let restIntervals = [0, 15, 30, 60, 120]
 
@@ -270,9 +269,7 @@ private struct LabView: View {
                 "cores": info.activeProcessorCount, "thermal": Trial.thermal(), "lowPower": info.isLowPowerModeEnabled,
                 "freeStorage": disk.volumeAvailableCapacity ?? 0, "storage": disk.volumeTotalCapacity ?? 0
             ]
-            var identifier = utsname()
-            uname(&identifier)
-            report["hardware"] = withUnsafeBytes(of: &identifier.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            report["hardware"] = Trial.hardware()
             report["operatingSystem"] = info.operatingSystemVersionString
             report["memoryPage"] = getpagesize()
             report["processorCount"] = info.processorCount
@@ -317,7 +314,6 @@ private struct LabView: View {
 
     @concurrent private static func checkKernels() async throws -> ([String], Data) {
         let tested = try Session.checkedKernels()
-        try Task.checkCancellation()
         return (tested, try JSONEncoder().encode(BenchmarkBuild.current()))
     }
 
@@ -351,10 +347,6 @@ private struct LabView: View {
         let folder = Trial.documentRoot.appendingPathComponent(Transfer.directory)
         guard FileManager.default.fileExists(atPath: folder.path) else {
             monitor?.report("incomplete")
-            installed = Profile.checkpoints.filter { $0.ready(Trial.documentRoot) }
-            selection = Set(installed.filter { !Trial.simulated || !$0.baseline })
-            referenceReady = FileManager.default.fileExists(atPath: Self.reference.path)
-            if !installed.isEmpty { scanStatus = "Loose files · sizes checked only" }
             return
         }
         if requested != nil {
@@ -559,7 +551,6 @@ private struct LabView: View {
                 let build = try BenchmarkBuild.current()
                 var identity = ""
                 if let transfer, verified {
-                    try transfer.check()
                     guard let prompts = Bundle.main.url(forResource: "Workloads", withExtension: "json") else {
                         throw IEXL3Failure("Missing benchmark prompts.")
                     }
@@ -625,7 +616,7 @@ private struct LabView: View {
                             result = try row.reading(stamp)
                         } else {
                             result = try await plan.measure(at: index, cache: config.cache,
-                                                            reference: transfer?.reference ?? Self.reference, transfer: transfer,
+                                                            reference: transfer?.reference, transfer: transfer,
                                                             replayCaches: suite == .cache, window: stamp)
                         }
                         try Task.checkCancellation()

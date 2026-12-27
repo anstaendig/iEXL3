@@ -21,11 +21,7 @@ Digest digest(const void *p,size_t n) {
     if(n > UINT32_MAX || !CC_SHA256(p,CC_LONG(n),d.data())) return {};
     return d;
 }
-struct Key {
-    u64 sourceOffset;
-    u32 file, k, n, halfBits, bits, first;
-    bool operator==(const Key &) const = default;
-};
+using Key = Resident::Key;
 Key identify(const Projection &p,u32 bits,u32 first) {
     return {p.weight.offset, p.weight.file->index, p.k, p.n, p.halfBits, bits, first};
 }
@@ -103,11 +99,10 @@ struct Resident::Contents {
         if(data==MAP_FAILED)return false;
         region={data,[size](void *p){munmap(p,size);}};
         std::atomic<bool> ok{true};
-        auto *status=&ok;
         const auto check=[&](size_t i) {
-            if(!status->load())return;
+            if(!ok.load())return;
             const auto &e=info.parts[i];
-            if(e.data!=digest(data+e.offset,e.length))status->store(false);
+            if(e.data!=digest(data+e.offset,e.length))ok.store(false);
         };
         dispatch_apply(info.count,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),
                        ^(size_t i){check(i);});
@@ -195,11 +190,11 @@ Resident::Resident(GPU &gpu,const Checkpoint &checkpoint,const char *folder,cons
 Resident::~Resident()=default;
 bool Resident::isWriting() const { return store && store->valid && store->writing; }
 
-Buffer Resident::get(const Projection &p,u32 bits,u32 first,size_t length) {
+Buffer Resident::get(const Key &key,size_t length) {
     if(!store || !store->valid || store->writing)return nil;
     auto &s=*store;
     auto &header=s.info;
-    if(s.cursor>=header.count || header.parts[s.cursor].key!=identify(p,bits,first) ||
+    if(s.cursor>=header.count || header.parts[s.cursor].key!=key ||
        header.parts[s.cursor].length!=length) {
         s.valid=false;
         reused=false;
@@ -209,13 +204,13 @@ Buffer Resident::get(const Projection &p,u32 bits,u32 first,size_t length) {
     if(b)mapped+=b.length;
     return b;
 }
-Buffer Resident::put(const Projection &p,u32 bits,u32 first,Buffer value) {
+Buffer Resident::put(const Key &key,Buffer value) {
     if(!store || !store->valid || !store->writing)return value;
     auto &s=*store;
     auto &h=s.info;
     if(h.count>=Capacity){s.valid=false;return value;}
     auto &e=h.parts[h.count++];
-    e={identify(p,bits,first),h.size,value.length,digest(value.contents,value.length)};
+    e={key,h.size,value.length,digest(value.contents,value.length)};
     h.size+=alignUp(e.length,Page);
     if(!writeAll(s.fd,value.contents,e.length,e.offset) || ftruncate(s.fd,off_t(h.size))) {
         s.valid=false;
@@ -226,37 +221,10 @@ Buffer Resident::put(const Projection &p,u32 bits,u32 first,Buffer value) {
     mapped+=b.length;
     return b;
 }
-Buffer Resident::getRaw(u64 tag,size_t length) {
-    if(!store || !store->valid || store->writing)return nil;
-    auto &s=*store;
-    auto &header=s.info;
-    if(s.cursor>=header.count || header.parts[s.cursor].key!=identifyRaw(tag) ||
-       header.parts[s.cursor].length!=length) {
-        s.valid=false;
-        reused=false;
-        return nil;
-    }
-    Buffer b=s.map(header.parts[s.cursor++]);
-    if(b)mapped+=b.length;
-    return b;
-}
-Buffer Resident::putRaw(u64 tag,Buffer value) {
-    if(!store || !store->valid || !store->writing)return value;
-    auto &s=*store;
-    auto &h=s.info;
-    if(h.count>=Capacity){s.valid=false;return value;}
-    auto &e=h.parts[h.count++];
-    e={identifyRaw(tag),h.size,value.length,digest(value.contents,value.length)};
-    h.size+=alignUp(e.length,Page);
-    if(!writeAll(s.fd,value.contents,e.length,e.offset) || ftruncate(s.fd,off_t(h.size))) {
-        s.valid=false;
-        return value;
-    }
-    Buffer b=s.map(e);
-    if(!b)return value;
-    mapped+=b.length;
-    return b;
-}
+Buffer Resident::get(const Projection &p,u32 bits,u32 first,size_t length) { return get(identify(p,bits,first),length); }
+Buffer Resident::put(const Projection &p,u32 bits,u32 first,Buffer value) { return put(identify(p,bits,first),value); }
+Buffer Resident::getRaw(u64 tag,size_t length) { return get(identifyRaw(tag),length); }
+Buffer Resident::putRaw(u64 tag,Buffer value) { return put(identifyRaw(tag),value); }
 void Resident::finish() {
     if(!store)return;
     auto &s=*store;

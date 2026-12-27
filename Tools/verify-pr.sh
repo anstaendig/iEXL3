@@ -2,14 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-dry_run=0
-repo=""
-for arg in "$@"; do
-    case "$arg" in
-        --dry-run) dry_run=1 ;;
-        *) repo="$arg" ;;
-    esac
-done
+[[ $# -eq 0 || "$*" == --dry-run ]] || { printf 'usage: %s [--dry-run]\n' "$0" >&2; exit 2; }
 
 if [[ -n "$(git status --porcelain)" ]]; then
     printf 'Working tree must be clean before posting gpu-verify status.\n' >&2
@@ -41,14 +34,12 @@ chip="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m)"
 macos="$(sw_vers -productVersion 2>/dev/null || uname -r)"
 desc="Passed Tools/verify.sh and required parity on ${chip} (macOS ${macos})"
 
-if [[ "$dry_run" -eq 1 ]]; then
+if [[ "${1:-}" == --dry-run ]]; then
     printf 'dry-run: gpu-verify=success sha=%s desc="%s"\n' "$sha" "$desc"
     exit 0
 fi
 
-if [[ -z "$repo" ]]; then
-    repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
-fi
+repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 
 gh api "repos/${repo}/statuses/${sha}" \
     -f state=success \

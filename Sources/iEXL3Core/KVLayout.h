@@ -2,7 +2,6 @@
 
 #define IEXL3_KV_PREFIX_ROWS 128u
 #define IEXL3_KV_RECENT_ROWS 512u
-#define IEXL3_KV_FULL_BYTES 2048u
 #define IEXL3_KV_VECTOR_BYTES(bits) (16u * (bits) + 16u)
 
 #ifndef __METAL_VERSION__

@@ -13,15 +13,9 @@ inline u32 targetSample(const float *row,float temp,float p,u32 k,u64 &seed,std:
 
 inline u32 targetSample(const float *row,float temp,float p,u32 k,u64 &seed,const IEXL3Constraint *c,
                         u32 vocab=Vocab,float presencePenalty=0.f,u64 *seen=nullptr) {
-    std::array<u64,(Vocab+63)/64> stackBits{};
-    std::vector<u64> heapBits;
-    u64 *bits=stackBits.data();
-    if(vocab>Vocab) {
-        heapBits.assign((vocab+63)/64,0);
-        bits=heapBits.data();
-    }
-    require(!c->mask(c->user,bits,vocab),"Constraint mask failed");
-    const auto token=sample<true>(row,vocab,temp,p,k,seed,nullptr,bits,presencePenalty,seen);
+    std::vector<u64> bits((vocab+63)/64);
+    require(!c->mask(c->user,bits.data(),vocab),"Constraint mask failed");
+    const auto token=sample<true>(row,vocab,temp,p,k,seed,nullptr,bits.data(),presencePenalty,seen);
     c->accept(c->user,token);
     if(seen)seen[token/64]|=u64(1)<<(token%64);
     return token;

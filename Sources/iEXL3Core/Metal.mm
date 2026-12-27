@@ -41,15 +41,12 @@ void BankSet::prepare(GPU &gpu) {
     id<MTLFunction> fn=gpu.function(@"expert_input");
     args=[fn newArgumentEncoderWithBufferIndex:0];
     if(!args)throw MetalAllocation();
-    require(args.encodedLength,"Expert argument buffer unavailable");
     table=gpu.buffer(args.encodedLength,"Expert pointers");
     [args setArgumentBuffer:table offset:0];
     for(u32 i=0;i<buffers.size();++i)
         [args setBuffer:buffers[i<count ? i : 0] offset:0 atIndex:i];
 }
 void BankSet::truncate(u32 keep) {
-    require(keep && keep<=count,"Invalid cache bank count");
-
     for(u32 i=keep;i<count;i++) {
         [args setBuffer:buffers[0] offset:0 atIndex:i];
         buffers[i]=nil;
@@ -62,7 +59,6 @@ void BankSet::use(GPU &gpu) {
     [gpu.encoder useResources:resources count:count usage:MTLResourceUsageRead];
 }
 GPU::GPU(const char *path,ModelConfig shape) : config(shape) {
-    config.validate();
     device = MTLCreateSystemDefaultDevice();
     require(device != nil, "A Metal GPU is required");
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR && !TARGET_OS_MACCATALYST
@@ -87,8 +83,6 @@ GPU::GPU(const char *path,ModelConfig shape) : config(shape) {
             [[resolved URLByDeletingLastPathComponent]
                 URLByAppendingPathComponent:@"IEXL3Tensor.metallib"] :
             [NSBundle.mainBundle URLForResource:@"IEXL3Tensor" withExtension:@"metallib"];
-        if((!url || ![NSFileManager.defaultManager fileExistsAtPath:url.path]) && (!path || !*path))
-            url = [NSBundle.mainBundle URLForResource:@"IEXL3Tensor" withExtension:@"metallib"];
         if(url && [NSFileManager.defaultManager fileExistsAtPath:url.path])
             tensors=[device newLibraryWithURL:url error:nullptr];
     }
@@ -156,7 +150,6 @@ Pipeline GPU::kernel(const std::string &key) {
     @autoreleasepool {
         NSString *name = [NSString stringWithUTF8String:key.c_str()];
         auto fn = function(name);
-        require(fn != nil, "Missing shader " + key);
         NSError *err = nil;
         auto p = [device newComputePipelineStateWithFunction:fn error:&err];
         checkMetal(p != nil,err,key.c_str());
@@ -181,9 +174,6 @@ Buffer GPU::weights(const Tensor &t, size_t count) {
 }
 
 void GPU::unpack(const Meta &m,Buffer raw,Buffer left,Binding right,Buffer tmp,Buffer output) {
-    require(m.k%128==0 && m.n%128==0 && m.first%128==0 && m.rows%128==0 &&
-            m.first<=m.n && m.rows<=m.n-m.first && m.bits2>=2 && m.bits2<=16,
-            "Invalid trellis conversion band");
     launch("unpack_input",grid(m.k/128,m.rows/16),256,raw,left,tmp,m);
     launch("unpack_output",grid(m.k/8,m.rows/128),256,tmp,right,output,m);
 }
@@ -217,21 +207,16 @@ void GPU::settle() {
     }
 }
 void GPU::wait(Command c) {
+    bool done=false;
     if(const auto entry=tickets.find((__bridge const void *)c);entry!=tickets.end()) {
         const double limit=timeNow()+pollLimit;
         while(!ready(c) && c.status!=MTLCommandBufferStatusError && timeNow()<limit)spinPause();
-        const bool done=ready(c);
+        done=ready(c);
         tickets.erase(entry);
-        if(done) {
-            settle();
-            unchecked.push_back(c);
-            return;
-        }
     }
     settle();
-    [c waitUntilCompleted];
-    checkMetal(c.status==MTLCommandBufferStatusCompleted,c.error,"Metal compute failed");
-    seconds += c.GPUEndTime - c.GPUStartTime;
+    unchecked.push_back(c);
+    if(!done)settle();
 }
 static void readTiles(const Projection &p,Buffer raw,u32 base,u32 height) {
     if(height==p.n) p.weight.load(raw.contents);
@@ -251,11 +236,10 @@ void Matrix::loadVectors(GPU &gpu) {
 }
 void Matrix::native(GPU &gpu,const Projection &p) {
     k=p.k;n=p.n;kind=0;rate=p.halfBits;
-    require(k%128==0 && n%128==0 && rate>=4 && rate<=12,"Invalid native EXL3 projection");
+    require(k%128==0 && n%128==0 && rate==8,"Invalid native EXL3 projection");
     const size_t bytes=size_t(k)*rate/16;
     const size_t limit=std::min<size_t>(gpu.device.maxBufferLength,128ull<<20);
     slice=u32(std::min<size_t>(n,limit/bytes/128*128));
-    require(slice>0,"Metal cannot hold one EXL3 vocabulary slice");
     loadVectors(gpu);
     suh=gpu.buffer(k*2); svh=gpu.buffer(n*2);
     rotated=gpu.buffer(k*4*16);
@@ -284,8 +268,6 @@ void Matrix::create(GPU &gpu, const Projection &p, u32 bits) {
     const size_t limit=std::min<size_t>(gpu.device.maxBufferLength,128ull<<20);
     const size_t width=std::max(rowSize,rawRow);
     slice=u32(std::min<size_t>(n,limit/width/128*128));
-    require(slice>0,"Metal cannot hold one 128-row weight slice");
-    more.clear();
     for(u32 base=0;base<n;base+=slice) @autoreleasepool {
         const u32 height=std::min(slice,n-base);
         Buffer weight=gpu.resident ? gpu.resident->get(p,bits,base,rowSize*height) : nil;
@@ -365,12 +347,7 @@ void Matrix::apply(GPU &gpu, Binding x, Binding y, u32 rows) const {
                        128,weight,x,dest,m);
         }
     };
-    if(more.empty()){run(w,0,n);return;}
-    run(w,0,slice);
-    u32 base=slice;
-    for(Buffer weight : more){
-        run(weight,base,std::min(slice,n-base));
-        base+=slice;
-    }
+    for(u32 base=0,i=0;base<n;base+=slice,i++)
+        run(i ? more[i-1] : w,base,std::min(slice,n-base));
 }
 }

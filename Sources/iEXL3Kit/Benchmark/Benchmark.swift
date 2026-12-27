@@ -21,13 +21,7 @@ public struct BenchmarkBuild: Codable, Equatable, Sendable {
     public let maximumBufferBytes: Int?
 
     static func digest(_ url: URL) throws -> String {
-        let reader = try FileHandle(forReadingFrom: url)
-        defer { try? reader.close() }
-        var hash = SHA256()
-        while let block = try reader.read(upToCount: 1024 * 1024), !block.isEmpty {
-            hash.update(data: block)
-        }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+        try SHA256.hash(data: Data(contentsOf: url, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
     }
 
     public static func current(library: URL? = nil) throws -> BenchmarkBuild {
@@ -38,9 +32,7 @@ public struct BenchmarkBuild: Codable, Equatable, Sendable {
         }
         let debug = bundle.url(forResource: executable.lastPathComponent + ".debug", withExtension: "dylib")
         let beside = shaders.deletingLastPathComponent().appendingPathComponent("IEXL3Tensor.metallib")
-        let tensors = FileManager.default.fileExists(atPath: beside.path)
-            ? beside
-            : (library == nil ? bundle.url(forResource: "IEXL3Tensor", withExtension: "metallib") : nil)
+        let tensors = FileManager.default.fileExists(atPath: beside.path) ? beside : nil
         let device = MTLCreateSystemDefaultDevice()
         let source = try bundle.url(forResource: "iEXL3Source", withExtension: "json").map {
             try JSONDecoder().decode(Source.self, from: Data(contentsOf: $0))

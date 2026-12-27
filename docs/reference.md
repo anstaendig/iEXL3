@@ -115,7 +115,7 @@ if !reply.limited && !reply.toolCalls.isEmpty {
 }
 ```
 
-`ToolCallStream` parses `<tool_call>` blocks (`<function=...><parameter=...>`) across arbitrary UTF-8 chunks while discarding `<think>...</think>`. `ContextWindow` evicts older user turns atomically with all attached `ToolRound` exchanges when `keepRecentTurns == true`.
+`ToolCallStream` parses `<tool_call>` blocks (`<function=...><parameter=...>`) across arbitrary UTF-8 chunks. `Session` separates reasoning by token ID first, so the parser passes literal `<think>` text through. `ContextWindow` evicts older user turns atomically with all attached `ToolRound` exchanges when `keepRecentTurns == true`.
 
 ### Vision Input, Built-In Metal ViT & 3D mRoPE
 

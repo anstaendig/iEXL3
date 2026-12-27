@@ -42,7 +42,6 @@ public struct Settings: Sendable, Codable, Equatable {
     public var batch = 0
     public var residentBits = 0
     public var attentionBits: Int?
-    public var bypassCache = true
     public var lookahead = true
     public var preparedWeights: Bool?
     public var prediction: Bool?
@@ -78,7 +77,7 @@ public struct Settings: Sendable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case systemPrompt, definitions, context, cacheMiB, batch, residentBits, attentionBits,
-             bypassCache, lookahead, preparedWeights, prediction, keepRecentTurns, effort,
+             lookahead, preparedWeights, prediction, keepRecentTurns, effort,
              responseFormat, maxReply, customTemperature = "temperature", topP, topK, presencePenalty, seed
     }
 
@@ -162,7 +161,6 @@ public struct Settings: Sendable, Codable, Equatable {
         result.resident_bits = UInt32(residentBits)
         if attentionBits == 4 { result.flags |= UInt32(IEXL3_KV4) }
         if attentionBits == 8 { result.flags |= UInt32(IEXL3_KV8) }
-        if !bypassCache { result.flags &= ~UInt32(IEXL3_BYPASS_FILE_CACHE) }
         if !lookahead { result.flags &= ~UInt32(IEXL3_LOOKAHEAD) }
         if preparedWeights == true { result.flags |= UInt32(IEXL3_FILE_WEIGHTS) }
         if prediction == true { result.flags |= UInt32(IEXL3_MTP) }
@@ -293,10 +291,38 @@ public enum ReplyProgress: Sendable, Equatable {
 private final class LoadObserver {
     let report: @Sendable (Double) -> Void
     init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+    static let receive: IEXL3Progress = { context, done, total in
+        guard let context, total > 0 else { return 1 }
+        Unmanaged<LoadObserver>.fromOpaque(context).takeUnretainedValue().report(Double(done) / Double(total))
+        return Task.isCancelled ? 1 : 0
+    }
 }
 
 private func failure(_ e: inout IEXL3Error) -> IEXL3Failure {
     IEXL3Failure(String(cString: iexl3_error_text(&e)))
+}
+
+extension PreparedImage {
+    func encoded(hidden: Int, progress: @escaping @Sendable (Double) -> Void,
+                 _ encode: (UnsafePointer<Float>?, UnsafeMutablePointer<UInt16>?, Int, IEXL3Progress,
+                            UnsafeMutableRawPointer, inout IEXL3Error) -> Int32) throws -> [UInt16] {
+        var words = [UInt16](repeating: 0, count: mergedRows * hidden)
+        var e = IEXL3Error()
+        let observer = LoadObserver(progress)
+        let code = withExtendedLifetime(observer) {
+            let context = Unmanaged.passUnretained(observer).toOpaque()
+            return rgb.withUnsafeBufferPointer { rgb in
+                words.withUnsafeMutableBufferPointer {
+                    encode(rgb.baseAddress, $0.baseAddress, $0.count, LoadObserver.receive, context, &e)
+                }
+            }
+        }
+        guard code == 0 else {
+            if Task.isCancelled { throw CancellationError() }
+            throw failure(&e)
+        }
+        return words
+    }
 }
 
 final class Native: @unchecked Sendable {
@@ -307,11 +333,8 @@ final class Native: @unchecked Sendable {
         var e = IEXL3Error()
         let observer = LoadObserver(progress)
         let raw = withExtendedLifetime(observer) {
-            iexl3_open(directory.path, library?.path, options, { context, done, count in
-                guard let context else { return 1 }
-                Unmanaged<LoadObserver>.fromOpaque(context).takeUnretainedValue().report(Double(done)/Double(count))
-                return Task.isCancelled ? 1 : 0
-            }, Unmanaged.passUnretained(observer).toOpaque(), &e)
+            iexl3_open(directory.path, library?.path, options, LoadObserver.receive,
+                       Unmanaged.passUnretained(observer).toOpaque(), &e)
         }
         guard let raw else { throw failure(&e) }
         pointer = raw
@@ -362,41 +385,18 @@ final class Native: @unchecked Sendable {
         var e = IEXL3Error()
         let observer = LoadObserver(progress)
         let code = withExtendedLifetime(observer) {
-            let callback: IEXL3Progress = { context, done, count in
-                guard let context, count > 0 else { return 1 }
-                Unmanaged<LoadObserver>.fromOpaque(context).takeUnretainedValue().report(Double(done)/Double(count))
-                return Task.isCancelled ? 1 : 0
-            }
             let context = Unmanaged.passUnretained(observer).toOpaque()
-            if images.isEmpty { return iexl3_prefill(pointer, ids, ids.count, callback, context, &e) }
+            if images.isEmpty { return iexl3_prefill(pointer, ids, ids.count, LoadObserver.receive, context, &e) }
             return VisionInput.withSpans(images, firstPad: firstPad) { spans in
-                iexl3_prefill_vision(pointer, ids, ids.count, spans, spans.count, callback, context, &e)
+                iexl3_prefill_vision(pointer, ids, ids.count, spans, spans.count, LoadObserver.receive, context, &e)
             }
         }
         guard code == 0 else { throw failure(&e) }
     }
     func encodeImage(_ prepared: PreparedImage, progress: @escaping @Sendable (Double) -> Void) throws -> [UInt16] {
-        var words = [UInt16](repeating: 0, count: prepared.mergedRows * hiddenSize)
-        var e = IEXL3Error()
-        let observer = LoadObserver(progress)
-        let code = withExtendedLifetime(observer) {
-            let context = Unmanaged.passUnretained(observer).toOpaque()
-            let count = words.count
-            return prepared.rgb.withUnsafeBufferPointer { rgb in
-                words.withUnsafeMutableBufferPointer { out in
-                    iexl3_encode_image(pointer, rgb.baseAddress,
-                                      UInt32(prepared.width), UInt32(prepared.height),
-                                      out.baseAddress, count, { ctx, done, total in
-                                          guard let ctx, total > 0 else { return 1 }
-                                          Unmanaged<LoadObserver>.fromOpaque(ctx).takeUnretainedValue()
-                                              .report(Double(done) / Double(total))
-                                          return Task.isCancelled ? 1 : 0
-                                      }, context, &e)
-                }
-            }
+        try prepared.encoded(hidden: hiddenSize, progress: progress) {
+            iexl3_encode_image(pointer, $0, UInt32(prepared.width), UInt32(prepared.height), $1, $2, $3, $4, &$5)
         }
-        guard code == 0 else { throw failure(&e) }
-        return words
     }
     func score(_ ids: [UInt32], logits: inout [Float]) throws {
         var e = IEXL3Error()
@@ -593,15 +593,6 @@ public actor Session {
         needsReplay = false
     }
 
-    public func updateSampling(temperature: Float, maxReply: Int) throws {
-        guard !inUse else { throw IEXL3Failure("Stop the current reply first.") }
-        var next = settings
-        next.temperature = temperature
-        next.maxReply = maxReply
-        try next.validate()
-        settings = next
-    }
-
     public func updateSampling(_ sampling: Sampling, maxReply: Int? = nil) throws {
         guard !inUse else { throw IEXL3Failure("Stop the current reply first.") }
         var next = settings
@@ -676,13 +667,6 @@ public actor Session {
         try restore(turns, settings: next)
     }
 
-    public func restore(_ chat: Conversation) throws {
-        var next = settings
-        next.systemPrompt = chat.systemPrompt
-        next.tools = chat.tools
-        try restore(chat.turns, settings: next)
-    }
-
     public func reply(to text: String, onText: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Reply {
         try await reply(to: text, onProgress: { _ in }, onText: onText)
     }
@@ -741,23 +725,7 @@ public actor Session {
         return try await run(nil, onReasoning: onReasoning, onProgress: onProgress, onToolCall: onToolCall, onText: onText)
     }
 
-    package func generateReply(to text: String, onReasoning: @escaping @Sendable (String) -> Void,
-                               shouldStop: @escaping @Sendable () -> Bool,
-                               onToolCall: @escaping @Sendable (ToolCall) -> Void = { _ in },
-                               onText: @escaping @Sendable (String) -> Void) async throws -> Reply {
-        try await run(text, onReasoning: onReasoning, shouldStop: shouldStop,
-                      onProgress: { _ in }, onToolCall: onToolCall, onText: onText)
-    }
-
-    package func generateReply(toolResults: [ToolResult], onReasoning: @escaping @Sendable (String) -> Void,
-                               shouldStop: @escaping @Sendable () -> Bool,
-                               onToolCall: @escaping @Sendable (ToolCall) -> Void = { _ in },
-                               onText: @escaping @Sendable (String) -> Void) async throws -> Reply {
-        try await run(nil, results: toolResults, onReasoning: onReasoning, shouldStop: shouldStop,
-                      onProgress: { _ in }, onToolCall: onToolCall, onText: onText)
-    }
-
-    private func run(_ text: String?, results: [ToolResult]? = nil, images: [VisionInput] = [],
+    package func run(_ text: String?, results: [ToolResult]? = nil, images: [VisionInput] = [],
                      onReasoning: (@Sendable (String) -> Void)? = nil,
                      shouldStop: @escaping @Sendable () -> Bool = { false },
                      onProgress: @escaping @Sendable (ReplyProgress) -> Void,
@@ -841,7 +809,7 @@ public actor Session {
             var parser: ToolCallStream?
             if settings.responseFormat == nil {
                 parser = continuing ? toolStream : nil
-                if parser == nil, !settings.tools.isEmpty { parser = ToolCallStream(tools: settings.tools, hidesReasoning: false) }
+                if parser == nil, !settings.tools.isEmpty { parser = ToolCallStream(tools: settings.tools) }
             }
             @discardableResult
             func emit(_ bytes: Data, final: Bool = false) -> Bool {
@@ -918,8 +886,6 @@ public actor Session {
             }
             emit(Data(), final: ended)
             if reasoning && !ended && onReasoning == nil {
-                needsReplay = true
-                seed = oldSeed
                 throw IEXL3Failure("The reasoning budget ran out before an answer. Try a longer reply or turn reasoning off.")
             }
             window.commit(plan, prompt: prompt, answer: replyTokens, continuing: text == nil)

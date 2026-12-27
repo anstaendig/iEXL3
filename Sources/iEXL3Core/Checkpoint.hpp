@@ -3,13 +3,29 @@
 #error "iEXL3Core requires Objective-C ARC"
 #endif
 #include "ModelConfig.hpp"
-#include <map>
+#include <dispatch/dispatch.h>
+#include <exception>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <span>
 #include <string_view>
 
 namespace iexl3 {
+template<class Body>
+void parallel(u32 count,const Body &body) {
+    std::exception_ptr failure;
+    std::mutex guard;
+    const auto run=[&](u32 i) {
+        try { body(i); }
+        catch(...) {
+            std::lock_guard lock(guard);
+            if(!failure)failure=std::current_exception();
+        }
+    };
+    dispatch_apply(count,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ run(u32(i)); });
+    if(failure)std::rethrow_exception(failure);
+}
 struct File {
     int fd = -1;
     u32 index = 0;
@@ -32,6 +48,13 @@ struct Tensor : Span {
     std::vector<u32> dims;
     void floats(float *out, size_t count) const;
 };
+#ifdef __OBJC__
+NSDictionary *dictionary(NSData *data);
+u64 number(id v);
+std::string readConfig(const std::string &folder);
+NSMutableData *shardHeader(const File &file);
+Tensor tensorRecord(const File &file, u64 base, NSString *name, NSDictionary *desc);
+#endif
 struct Projection {
     Tensor weight, left, right;
     u32 k{}, n{}, halfBits{};
@@ -39,7 +62,7 @@ struct Projection {
 struct Expert {
     std::array<Span,3> piece{};
     u32 count = 0, prefix = 0, ioBytes = 0;
-    void load(void *dst,u32 part=0,u32 total=1) const;
+    void load(void *dst) const;
 };
 class Checkpoint {
     friend class Resident;
@@ -59,16 +82,15 @@ class Checkpoint {
 public:
     const ModelConfig config;
     std::vector<Expert> experts;
-    u32 expertHalfBits = 0, expertBytes = 0, slotBytes = 0;
-    enum class Reader { automatic, compact, json };
-    explicit Checkpoint(const std::string &path,Reader reader=Reader::automatic);
+    u32 expertHalfBits = 0, slotBytes = 0;
+    explicit Checkpoint(const std::string &path);
     const Tensor &get(const std::string &key) const;
     const Tensor &get(const std::string &key, std::vector<u32> shape) const;
     Projection linear(const std::string &key, u32 k, u32 n) const;
     void loadDraft(const std::string &folder);
     void tokenEmbedding(u32 id,float *out) const;
     void bypassFileCache() const;
-    void alignExperts(bool realign=false);
+    void alignExperts();
     void lexicalRows(u32 id,u32 prev,u32 prev2,float *ple,u32 lanes=1) const;
     void embeddings(u32 id, u32 prev, u32 prev2, float *x, float *ple, u32 lanes=1) const;
 };

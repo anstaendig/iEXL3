@@ -19,8 +19,8 @@ Dependencies flow strictly bottom-up; never invert layer imports:
 5. **`Sources/iEXL3CLI/` (Swift 6 executable `iexl3`, depends on `iEXL3Server`, `iEXL3Kit` and `iEXL3Core`):**
    - CLI (`--self-test`, `--plan`, `--image`, `--serve`, one-shot/multi-turn chat) and the `--bench-generate` command used by `Benchmarks/parity.py`.
 6. **`Benchmarks/`, `Tools/` & `Tests/`:**
-   - `Benchmarks/`: physical iPhone A20 Pro comparison app (`Phone/`, `Lab.yml`, `iEXL3Lab.xcodeproj`, `duo_run.py`, `duo_report.py`, `verify_duo.py`, `verify_turns.py`, `verify_phone.py`), host parity gate (`parity.py`), and verified A20 Pro result archives (`results/`). Keep historical one-off codec probes out of the repo.
-   - `Tools/`: `verify.sh`, `verify-pr.sh`, `check-comments.py`, `metal.sh`, `core-test.sh`, `build-lab.sh`, `build-lab-libs.sh`, `prepare-lab.py`, `checkpoints.py`, `catalog.py`, `pack-ng4.cpp` (standalone fallback for `RillApp` installer; Mac CLI uses `iexl3 --pack-ng4`), `prepare-phone.py`, `install_phone.py`, `verify-bundle.sh`.
+   - `Benchmarks/`: physical iPhone A20 Pro comparison app (`Phone/`, `Lab.yml`, `duo_run.py`, `duo_report.py`, `verify_duo.py`, `verify_turns.py`, `verify_phone.py`), host parity gate (`parity.py`), and verified A20 Pro result archives (`results/`). Keep historical one-off codec probes out of the repo.
+   - `Tools/`: `verify.sh`, `verify-pr.sh`, `check-comments.py`, `metal.sh`, `core-test.sh`, `build-lab.sh`, `build-lab-libs.sh`, `prepare-lab.py`, `checkpoints.py`, `catalog.py`, `pack-ng4.cpp` (standalone fallback for `RillApp` installer; Mac CLI uses `iexl3 --pack-ng4`), `prepare-phone.py`, `install_phone.py` (signs and installs `iEXL3Lab`), `verify-bundle.sh`. `build-lab.sh` generates the untracked `Benchmarks/iEXL3Lab.xcodeproj` from `Lab.yml`.
    - `Tests/`: `CoreTests/main.mm`, `iEXL3KitTests/` (smoke suite + `Fixtures/tokenizer-vectors.json`), `iEXL3CLITests/ServerTests.swift`.
 
 ## `RillApp` Release Contract

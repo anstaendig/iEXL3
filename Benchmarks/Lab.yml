@@ -54,16 +54,6 @@ targets:
     postBuildScripts:
       - name: Record benchmark source identity
         basedOnDependencyAnalysis: false
-        inputFiles:
-          - $(SRCROOT)/../Sources
-          - $(SRCROOT)/../Shaders
-          - $(SRCROOT)/../Accelerators
-          - $(SRCROOT)/Phone
-          - $(SRCROOT)/../Package.swift
-          - $(SRCROOT)/Lab.yml
-          - $(SRCROOT)/nv-files.json
-          - $(SRCROOT)/../Support/ExtraMemory.entitlements
-          - $(SRCROOT)/../Tools/benchmark-source.py
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/iEXL3Source.json
         script: /usr/bin/python3 -B "$SRCROOT/../Tools/benchmark-source.py" "$SCRIPT_OUTPUT_FILE_0"

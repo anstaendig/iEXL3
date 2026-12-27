@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, concurrent.futures, ctypes, hashlib, json, os, shutil, subprocess, sys, time
+import argparse, concurrent.futures, ctypes, hashlib, json, os, shutil, subprocess, time
 from pathlib import Path
 
 REPOS = {
@@ -24,16 +24,11 @@ CONFIG = {
 
 
 def publish_directory(source, destination):
-    if sys.platform == "darwin":
-        rename = ctypes.CDLL(None, use_errno=True).renamex_np
-        rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
-        if rename(os.fsencode(source), os.fsencode(destination), 0x4):
-            number = ctypes.get_errno()
-            raise OSError(number, os.strerror(number), str(destination))
-    else:
-        if destination.exists() or destination.is_symlink():
-            raise FileExistsError(destination)
-        source.rename(destination)
+    rename = ctypes.CDLL(None, use_errno=True).renamex_np
+    rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+    if rename(os.fsencode(source), os.fsencode(destination), 0x4):
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number), str(destination))
 
 
 def digest(path, sha256):
@@ -61,7 +56,7 @@ def remaining_bytes(dest, item):
     return max(0, item["size"] - info.st_size)
 
 
-def download(name, dest, workers, prediction=False, share=None):
+def download(name, dest, prediction=False, share=None):
     repo, rev = REPOS[name]
     dest.mkdir(exist_ok=True, parents=True)
     metadata = json.loads(subprocess.check_output([
@@ -84,10 +79,6 @@ def download(name, dest, workers, prediction=False, share=None):
         if len(sidecar) != 1 or not sidecar[0].get("lfs", {}).get("sha256"):
             raise ValueError("Missing or unverifiable prediction layer")
         objects.extend(sidecar)
-    if workers < 1:
-        raise ValueError("Expected a positive worker count")
-    if len({s["rfilename"] for s in objects}) != len(objects):
-        raise ValueError("Duplicate checkpoint file")
     if share:
         if dest.resolve() == share.resolve():
             raise ValueError("--share must point to a different verified directory")
@@ -113,7 +104,6 @@ def download(name, dest, workers, prediction=False, share=None):
         path = dest / key
         path.parent.mkdir(exist_ok=True)
         part = path.with_suffix(path.suffix + ".part")
-        remaining_bytes(dest, s)
         sha256 = s.get("lfs", {}).get("sha256")
         expected = sha256 or s["blobId"]
         size = s["size"]
@@ -140,13 +130,11 @@ def download(name, dest, workers, prediction=False, share=None):
         raise ValueError(f"failed to retrieve {key}")
 
     objects.sort(key=lambda s: (s["size"] > (100 << 20), s["rfilename"]))
-    with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
         list(pool.map(fetch, objects))
     compat = dest / "tokenizer-compat/tokenizer.json"
     target = dest / "tokenizer.json"
     if compat.exists() and not target.exists():
-        if target.is_symlink() or compat.is_symlink() or compat.parent.is_symlink():
-            raise ValueError("Refusing symbolic links in tokenizer paths")
         with compat.open("rb") as src, target.open("xb") as dst:
             shutil.copyfileobj(src, dst)
     print(f"Complete {repo}@{rev}", flush=True)
@@ -156,8 +144,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("checkpoint", choices=REPOS)
     p.add_argument("destination", type=Path)
-    p.add_argument("--workers", type=int, default=3)
     p.add_argument("--prediction", action="store_true")
     p.add_argument("--share", type=Path)
     args = p.parse_args()
-    download(args.checkpoint, args.destination, args.workers, args.prediction, args.share)
+    download(args.checkpoint, args.destination, args.prediction, args.share)

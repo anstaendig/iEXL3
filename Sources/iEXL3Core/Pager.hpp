@@ -17,7 +17,7 @@ class SlotMap {
     static constexpr float ProtectBonus = 4.0f;
     struct Slot { u32 key=Invalid; float freq=0.f; u32 lastPos=0, lastOp=0; };
     struct History { float freq=0.f; u32 lastPos=0; };
-    struct Surviving { u32 physical,key; float freq; u32 lastPos, lastOp; };
+    struct Surviving { u32 physical; Slot slot; };
     std::vector<Slot> slots;
     std::vector<u32> mapping,freeSlots;
     std::vector<History> history;
@@ -32,6 +32,8 @@ class SlotMap {
     template<bool prompt> u32 victim() const noexcept;
     u32 selectVictim() const noexcept;
     void bumpOpClock() noexcept;
+    float decayed(const History &h,u32 pos) const noexcept;
+    void unpin(Slot &s,float freq,u32 pos);
 public:
     explicit SlotMap(u32 count,u32 keys=Layers*Experts,u32 width=Experts,bool reuse=false);
     SlotMap(u32 count,const ModelConfig &c,bool reuse) : SlotMap(count,c.layers*c.experts,c.experts,reuse && c.legacy()) {}
@@ -101,27 +103,26 @@ class Pager {
     static constexpr u32 MaxFutures=16;
     struct Future {
         u32 key=~0u, slot=0;
-        bool active=false;
-        std::array<uint8_t,8> ready{};
+        bool active=false, ready=false;
         dispatch_group_t group=nil;
     };
     std::array<Future,MaxFutures> next{};
     std::vector<u32> physical;
-    u32 poolSize=0, depth=0, parts=1;
+    u32 poolSize=0, depth=0;
     bool anyActive() const;
 
     u32 ticket(u32 key,u32 slot) const {
         return physical[slot] | ((model.experts[key].prefix/4)<<16);
     }
-    void finishReads();
-    void read(u32 id,u32 slot,u32 part,u32 total) const;
+    void read(u32 id,u32 slot) const;
     struct Reservation { u32 slot,key; };
     u32 reservePrefill(SlotMap &cache,u32 layer,u32 batch,Reservation *jobs) const;
     bool readReserved(const Reservation *jobs,u32 count,bool protect);
 public:
+    void finishReads();
     u64 hits=0, misses=0, bytes=0, forecasts=0, saved=0;
     double waitTime=0;
-    Pager(GPU &gpu, const Checkpoint &model,u32 batch,u64 budget,u32 depth=0,u32 readParts=1,u32 draftRate=0,bool expand=false);
+    Pager(GPU &gpu, const Checkpoint &model,u32 batch,u64 budget,u32 depth=0,u32 draftRate=0,bool expand=false);
     u32 stagePrefix(const std::function<bool(u32,u32)> &stop);
     bool isDraftPreloaded() const { return draftPreloaded; }
     void fillDraft();
@@ -158,6 +159,5 @@ public:
     void shrink(u32 releaseBanks=0);
     u32 bankCount() const { return banks.count; }
     void invalidate() { finishReads(); map->clear(); trace.reset(); }
-    void drain() { finishReads(); }
 };
 }

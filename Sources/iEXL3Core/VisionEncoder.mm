@@ -7,19 +7,15 @@ namespace iexl3 {
 namespace {
 
 struct VitPosParams {
-    u32 tokens, dim, mergedW, gridH, gridW, side, isBf16;
-};
-
-struct VitNormParams {
-    u32 rows, dim;
+    u32 dim, mergedW, gridH, gridW, side, isBf16;
 };
 
 struct VitBiasParams {
-    u32 rows, cols, activeCols;
+    u32 cols, activeCols;
 };
 
 struct VitRopeParams {
-    u32 tokens, heads, headDim, mergedW;
+    u32 heads, headDim, mergedW;
 };
 
 struct VitAttnParams {
@@ -27,9 +23,8 @@ struct VitAttnParams {
     float scale;
 };
 
-static_assert(sizeof(VitPosParams) == 28 && sizeof(VitNormParams) == 8 &&
-              sizeof(VitBiasParams) == 12 && sizeof(VitRopeParams) == 16 &&
-              sizeof(VitAttnParams) == 16);
+static_assert(sizeof(VitPosParams) == 24 && sizeof(VitBiasParams) == 8 &&
+              sizeof(VitRopeParams) == 12 && sizeof(VitAttnParams) == 16);
 
 struct VisionConfig {
     u32 depth{}, hidden{}, intermediate{}, heads{}, headDim{};
@@ -37,37 +32,18 @@ struct VisionConfig {
     u32 numPosEmbeds{}, posSide{}, outHidden{}, inChannels{};
 };
 
-static NSDictionary *parseJsonDict(NSData *data) {
-    require(data != nil, "Missing vision metadata");
-    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    require([obj isKindOfClass:NSDictionary.class], "Malformed vision JSON");
-    return (NSDictionary *)obj;
-}
-
-static u64 parseU64(id v) {
-    require([v isKindOfClass:NSNumber.class] &&
-            CFGetTypeID((__bridge CFTypeRef)v) != CFBooleanGetTypeID() &&
-            [v longLongValue] >= 0 &&
-            [v doubleValue] == double([v unsignedLongLongValue]),
-            "Invalid vision integer field");
-    return [v unsignedLongLongValue];
-}
-
 static u32 parseU32Field(NSDictionary *dict, NSString *key) {
     id v = dict[key];
     require(v != nil, std::string("Missing vision config field ") + key.UTF8String);
-    u64 n = parseU64(v);
+    u64 n = number(v);
     require(n <= UINT32_MAX, std::string("Vision config overflow ") + key.UTF8String);
     return u32(n);
 }
 
 static VisionConfig readVisionConfig(const std::string &folder) {
     @autoreleasepool {
-        File file(folder + "/config.json");
-        require(file.length <= 1024 * 1024, "Oversized config.json");
-        std::string json(file.length, '\0');
-        file.read(json.data(), 0, json.size());
-        NSDictionary *root = parseJsonDict([NSData dataWithBytes:json.data() length:json.size()]);
+        const std::string json = readConfig(folder);
+        NSDictionary *root = dictionary([NSData dataWithBytes:json.data() length:json.size()]);
         NSDictionary *vc = root[@"vision_config"];
         require([vc isKindOfClass:NSDictionary.class], "Missing vision_config in config.json");
         VisionConfig c{};
@@ -117,48 +93,14 @@ public:
                 require(scanned < 12, "Unexpected number of shards");
                 ++scanned;
                 auto file = std::make_unique<File>(folder + "/" + item.UTF8String);
-                u64 header = 0;
-                file->read(&header, 0, 8);
-                require(header > 1 && header <= (32ull << 20) && header <= file->length - 8,
-                        "Invalid safetensors header length");
-                const u64 base = header + 8;
-                NSMutableData *data = [NSMutableData dataWithLength:header];
-                file->read(data.mutableBytes, 8, header);
-                NSDictionary *meta = parseJsonDict(data);
+                NSMutableData *data = shardHeader(*file);
+                NSDictionary *meta = dictionary(data);
                 bool used = false;
                 for (NSString *name in meta) {
                     if (![name hasPrefix:@"model.visual."]) continue;
-                    NSDictionary *desc = meta[name];
-                    require([desc isKindOfClass:NSDictionary.class] && name.length < 256,
-                            "Invalid vision tensor record");
-                    NSArray *span = desc[@"data_offsets"];
-                    NSArray *shape = desc[@"shape"];
-                    NSString *dtype = desc[@"dtype"];
-                    require([span isKindOfClass:NSArray.class] && span.count == 2 &&
-                            [shape isKindOfClass:NSArray.class] && shape.count <= 5 &&
-                            [dtype isKindOfClass:NSString.class],
-                            "Invalid vision tensor descriptor");
-                    u64 a = parseU64(span[0]), b = parseU64(span[1]);
-                    require(a <= b && b <= file->length - base, "Vision tensor outside shard");
-                    Tensor t;
-                    t.file = file.get();
-                    t.offset = base + a;
-                    t.bytes = b - a;
-                    t.type = dtype.UTF8String;
-                    u64 size = (t.type == "F16" || t.type == "BF16" || t.type == "I16") ? 2 :
-                               (t.type == "I64") ? 8 :
-                               (t.type == "I32" || t.type == "F32") ? 4 : 0;
-                    require(size != 0, "Unsupported vision tensor dtype " + t.type);
-                    for (id dim in shape) {
-                        u64 x = parseU64(dim);
-                        require(x <= (1ull << 30) && (!x || size <= file->length / x),
-                                "Oversized vision tensor");
-                        t.dims.push_back(u32(x));
-                        size *= x;
-                    }
-                    require(size == t.bytes, "Vision tensor length mismatch");
                     require(tensors.size() < 150000, "Too many tensor entries");
-                    require(tensors.emplace(name.UTF8String, std::move(t)).second,
+                    require(tensors.emplace(name.UTF8String,
+                                            tensorRecord(*file, data.length + 8, name, meta[name])).second,
                             "Duplicate vision tensor");
                     used = true;
                 }
@@ -297,12 +239,11 @@ struct VisionRunner {
     }
 
     template <class Epilogue>
-    void project(const std::string &key, Binding x, Binding y, u32 batchRows,
-                 u32 expectedK, u32 maxN, u32 *outN, Epilogue &&epilogue) {
+    u32 project(const std::string &key, Binding x, Binding y, u32 batchRows,
+                u32 expectedK, u32 minN, u32 maxN, Epilogue &&epilogue) {
         const Projection p = index.linear(key);
         require(p.k == expectedK, "Unexpected vision projection K for " + key);
-        require(p.n <= maxN, "Vision projection N exceeds destination width for " + key);
-        if (outN) *outN = p.n;
+        require(p.n >= minN && p.n <= maxN, "Unexpected vision projection N for " + key);
         if (depth > 1 && (!p.halfBits || p.weight.bytes > (8u << 20))) serialize();
         auto &stage = acquire();
         loadFloats(key + ".bias", p.n, stage.bias, "ViT bias");
@@ -342,15 +283,15 @@ struct VisionRunner {
                 gpu.sync();
             }
         }
+        return p.n;
     }
 
     void layerNorm(const std::string &prefix, Buffer x, Buffer y, u32 rows, u32 dim) {
         auto &stage = acquire();
         loadFloats(prefix + ".weight", dim, stage.raw, "ViT norm weight");
         loadFloats(prefix + ".bias", dim, stage.bias, "ViT norm bias");
-        const VitNormParams np{rows, dim};
         gpu.begin();
-        gpu.launch("vit_layernorm", grid(rows), 256, x, stage.raw, stage.bias, y, np);
+        gpu.launch("vit_layernorm", grid(rows), 256, x, stage.raw, stage.bias, y, dim);
         submit();
     }
 };
@@ -418,8 +359,6 @@ void encodeImage(GPU &gpu, const std::string &folder,
                         }
                     }
                 }
-                rawW.clear();
-                rawW.shrink_to_fit();
 
                 Buffer patches = gpu.buffer(size_t(numTokens) * patchDim * 4, "ViT patches");
                 auto *pDst = static_cast<float *>(patches.contents);
@@ -449,7 +388,7 @@ void encodeImage(GPU &gpu, const std::string &folder,
                 Buffer posEmbed = gpu.buffer(posT.bytes, "ViT pos_embed");
                 posT.load(posEmbed.contents);
                 const VitPosParams posParams{
-                    numTokens, cfg.hidden, mergedW, gridH, gridW, cfg.posSide,
+                    cfg.hidden, mergedW, gridH, gridW, cfg.posSide,
                     posT.type == "BF16" ? 1u : 0u
                 };
                 gpu.begin();
@@ -477,11 +416,10 @@ void encodeImage(GPU &gpu, const std::string &folder,
             const Binding qBind{work, 0};
             const Binding kBind{work, qBytes};
             const Binding vBind{work, 2 * qBytes};
-            const VitRopeParams ropeParams{numTokens, cfg.heads, cfg.headDim, mergedW};
+            const VitRopeParams ropeParams{cfg.heads, cfg.headDim, mergedW};
             const VitAttnParams attnParams{
                 numTokens, cfg.heads, cfg.headDim, 1.f / std::sqrt(float(cfg.headDim))
             };
-            const VitBiasParams hiddenBias{numTokens, cfg.hidden, cfg.hidden};
             const u32 ropeThreads = rotDim <= 32 ? 32u : 64u;
             Pipeline attention = nil;
             u32 queries = 4;
@@ -501,50 +439,39 @@ void encodeImage(GPU &gpu, const std::string &folder,
                 const std::string blk = "model.visual.blocks." + std::to_string(l) + ".";
                 run.layerNorm(blk + "norm1", hidden, normed, numTokens, cfg.hidden);
 
-                run.project(blk + "attn.q_proj", {normed, 0}, qBind, numTokens, cfg.hidden, cfg.hidden, nullptr,
+                for (const auto &[name, output] : {std::pair{"attn.q_proj", qBind}, std::pair{"attn.k_proj", kBind}})
+                    run.project(blk + name, {normed, 0}, output, numTokens, cfg.hidden, cfg.hidden, cfg.hidden,
+                                [&](u32 n, Buffer bias) {
+                                    gpu.launch("vit_add_bias", grid(numTokens, (n + 255) / 256), 256,
+                                               output, bias, n);
+                                });
+                run.project(blk + "attn.v_proj", {normed, 0}, vBind, numTokens, cfg.hidden, cfg.hidden, cfg.hidden,
                             [&](u32 n, Buffer bias) {
-                                require(n == cfg.hidden, "Unexpected q_proj width");
                                 gpu.launch("vit_add_bias", grid(numTokens, (n + 255) / 256), 256,
-                                           qBind, bias, hiddenBias);
-                            });
-                run.project(blk + "attn.k_proj", {normed, 0}, kBind, numTokens, cfg.hidden, cfg.hidden, nullptr,
-                            [&](u32 n, Buffer bias) {
-                                require(n == cfg.hidden, "Unexpected k_proj width");
-                                gpu.launch("vit_add_bias", grid(numTokens, (n + 255) / 256), 256,
-                                           kBind, bias, hiddenBias);
-                            });
-                run.project(blk + "attn.v_proj", {normed, 0}, vBind, numTokens, cfg.hidden, cfg.hidden, nullptr,
-                            [&](u32 n, Buffer bias) {
-                                require(n == cfg.hidden, "Unexpected v_proj width");
-                                gpu.launch("vit_add_bias", grid(numTokens, (n + 255) / 256), 256,
-                                           vBind, bias, hiddenBias);
+                                           vBind, bias, n);
                                 gpu.launch("vit_rope_2d", grid(numTokens, cfg.heads), ropeThreads,
                                            qBind, kBind, invFreq, ropeParams);
                                 gpu.launch(attention, grid((numTokens + queries - 1) / queries, cfg.heads), threads,
                                            qBind, kBind, vBind, normed, attnParams);
                             });
-                run.project(blk + "attn.proj", {normed, 0}, qBind, numTokens, cfg.hidden, cfg.hidden, nullptr,
+                run.project(blk + "attn.proj", {normed, 0}, qBind, numTokens, cfg.hidden, cfg.hidden, cfg.hidden,
                             [&](u32 n, Buffer bias) {
-                                require(n == cfg.hidden, "Unexpected attn.proj width");
                                 gpu.launch("vit_add_residual_bias", grid(numTokens, (n + 255) / 256), 256,
-                                           hidden, qBind, bias, hiddenBias);
+                                           hidden, qBind, bias, n);
                             });
 
                 run.layerNorm(blk + "norm2", hidden, normed, numTokens, cfg.hidden);
-                u32 fc1N = 0;
-                run.project(blk + "mlp.linear_fc1", {normed, 0}, {work, 0}, numTokens, cfg.hidden, mlpWidth, &fc1N,
+                const u32 fc1N = run.project(blk + "mlp.linear_fc1", {normed, 0}, {work, 0}, numTokens,
+                            cfg.hidden, cfg.intermediate, mlpWidth,
                             [&](u32 n, Buffer bias) {
-                                require(n >= cfg.intermediate && n <= mlpWidth,
-                                        "Unexpected mlp.linear_fc1 width");
-                                const VitBiasParams bp{numTokens, n, cfg.intermediate};
+                                const VitBiasParams bp{n, cfg.intermediate};
                                 gpu.launch("vit_bias_gelu_tanh", grid(numTokens, (n + 255) / 256), 256,
                                            work, bias, bp);
                             });
-                run.project(blk + "mlp.linear_fc2", {work, 0}, {normed, 0}, numTokens, fc1N, cfg.hidden, nullptr,
+                run.project(blk + "mlp.linear_fc2", {work, 0}, {normed, 0}, numTokens, fc1N, cfg.hidden, cfg.hidden,
                             [&](u32 n, Buffer bias) {
-                                require(n == cfg.hidden, "Unexpected mlp.linear_fc2 width");
                                 gpu.launch("vit_add_residual_bias", grid(numTokens, (n + 255) / 256), 256,
-                                           hidden, normed, bias, hiddenBias);
+                                           hidden, normed, bias, n);
                             });
                 report(l + 1);
             }
@@ -556,24 +483,19 @@ void encodeImage(GPU &gpu, const std::string &folder,
 
             const u32 mergedDim = cfg.hidden * cfg.mergeSize * cfg.mergeSize;
             Buffer m1 = gpu.buffer(size_t(numMerged) * mergedDim * 4, "ViT merger1");
-            u32 m1N = 0;
-            run.project("model.visual.merger.linear_fc1", {normed, 0}, {m1, 0}, numMerged, mergedDim, mergedDim, &m1N,
+            run.project("model.visual.merger.linear_fc1", {normed, 0}, {m1, 0}, numMerged, mergedDim, mergedDim, mergedDim,
                         [&](u32 n, Buffer bias) {
-                            require(n == mergedDim, "Unexpected merger.linear_fc1 width");
-                            const VitBiasParams bp{numMerged, n, n};
                             gpu.launch("vit_bias_gelu", grid(numMerged, (n + 255) / 256), 256,
-                                       m1, bias, bp);
+                                       m1, bias, n);
                         });
             normed = nil;
 
             Buffer m2 = gpu.buffer(size_t(numMerged) * cfg.outHidden * 4, "ViT merger2");
             Buffer outFp16 = gpu.buffer(expectedOut * 2, "ViT out_fp16");
-            run.project("model.visual.merger.linear_fc2", {m1, 0}, {m2, 0}, numMerged, m1N, cfg.outHidden, nullptr,
+            run.project("model.visual.merger.linear_fc2", {m1, 0}, {m2, 0}, numMerged, mergedDim, cfg.outHidden, cfg.outHidden,
                         [&](u32 n, Buffer bias) {
-                            require(n == cfg.outHidden, "Unexpected merger.linear_fc2 width");
-                            const VitBiasParams bp{numMerged, n, n};
                             gpu.launch("vit_bias_to_fp16", grid(numMerged, (n + 255) / 256), 256,
-                                       m2, bias, outFp16, bp);
+                                       m2, bias, outFp16, n);
                         });
             run.drain();
             std::memcpy(output, outFp16.contents, expectedOut * 2);

@@ -6,7 +6,6 @@ private extension Array where Element == UInt64 {
 }
 
 final class VocabularyIndex: Sendable {
-    static let count = 248_320
     let pieces: [Data]
     let body: [UInt64]
     let ordinary: [[Int]]
@@ -20,7 +19,7 @@ final class VocabularyIndex: Sendable {
         self.ranks = ranks ?? Dictionary(uniqueKeysWithValues: pieces.enumerated().map { ($1, UInt32($0)) })
         let alphabet = Set(" []{}:,0123456789-+.eEtrufalsn".utf8)
         self.pieces = pieces
-        var body = [UInt64](repeating: 0, count: (max(Self.count, pieces.count) + 63) / 64)
+        var body = [UInt64](repeating: 0, count: (pieces.count + 63) / 64)
         var ordinary = [[Int]](repeating: [], count: 256)
         var structural = ordinary
         var outside = ordinary
@@ -47,7 +46,6 @@ final class VocabularyIndex: Sendable {
         let fast = grammar.unrestrictedBody
         var words = fast ? body : [UInt64](repeating: 0, count: count)
         if fast, count > words.count { words += [UInt64](repeating: 0, count: count - words.count) }
-        if words.count > count { words.removeLast(words.count - count) }
         let plain = grammar.outsideString ? outside : ordinary
         let suffixes = grammar.literalSuffixes
         if let suffixes {

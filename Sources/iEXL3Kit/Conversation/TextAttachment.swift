@@ -53,9 +53,6 @@ public struct TextAttachment: Identifiable, Sendable {
                 guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
                     throw IEXL3Failure("Select one regular text file.")
                 }
-                guard info.st_size <= byteLimit else {
-                    throw IEXL3Failure("Choose a text file up to 750 KB or paste a shorter excerpt.")
-                }
                 var data = Data()
                 while data.count <= byteLimit {
                     try Task.checkCancellation()

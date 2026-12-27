@@ -114,7 +114,6 @@ kernel void IEXL3_ENTRY(gdn_normalize)(device float *qkv [[buffer(0)]],device fl
     }
 }
 
-namespace {
 static inline void gdnPrefix(thread float4 *s,device const float *log,uint pending,uint head,uint i,uint lane) {
     for(uint t=0;t<pending;t++) {
         const uint base=t*(LinearValues+LinearKeys*128+ValueWidth);
@@ -186,7 +185,6 @@ static inline void updateHead(device const float *qkv,device const float *decay,
         #pragma clang loop unroll(full)
         for(uint r=0;r<Width;r++)store4(state,(i+r)*128+lane,s[r]);
     }
-}
 }
 kernel void IEXL3_ENTRY(gdn_consolidate)(device float *state [[buffer(0)]],device const float *log [[buffer(1)]],
     constant uint &pending [[buffer(2)]],uint group [[threadgroup_position_in_grid]],uint lane [[thread_index_in_simdgroup]]) {

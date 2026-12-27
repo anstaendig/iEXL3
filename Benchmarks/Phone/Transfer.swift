@@ -48,14 +48,6 @@ struct Transfer: Sendable {
     let hash: String
     private let stamps: [URL: Stamp]
 
-    var hasBaselineTemplate: Bool {
-        stamps[root.appendingPathComponent("nv/chat_template.jinja")] != nil
-    }
-
-    private static func hex(_ digest: SHA256Digest) -> String {
-        digest.map { String(format: "%02x", $0) }.joined()
-    }
-
 
     func check() throws {
         for (url, stamp) in stamps where try Stamp(url) != stamp {
@@ -91,8 +83,6 @@ struct Transfer: Sendable {
         var active = [Profile]()
         var predictors = Set<Profile>()
         var baselinePredictor: Model.Part?
-        var legacyTemplate: Model.Part?
-
 
         for item in Profile.checkpoints where !item.baseline {
             guard paths.contains(item.folder + "/config.json"),
@@ -109,26 +99,13 @@ struct Transfer: Sendable {
             }
         }
         if paths.contains("nv/config.json") {
-            #if os(macOS)
-
-            let url = URL(fileURLWithPath: "Benchmarks/nv-files.json")
-            #else
             guard let url = Bundle.main.url(forResource: "nv-files", withExtension: "json") else {
                 throw IEXL3Failure("Missing comparison catalog.")
             }
-            #endif
             let baseline = try JSONDecoder().decode(Baseline.self, from: Data(contentsOf: url))
             guard baseline.revision == Trial.checkpoint else { throw IEXL3Failure("Comparison revision mismatch.") }
             for part in baseline.files { expected["nv/" + part.name] = (part.size, part.sha256) }
-            let template = baseline.chatTemplate
-            guard template.name == "chat_template.jinja" else { throw IEXL3Failure("Invalid chat template pin.") }
-            if paths.contains("nv/" + template.name) {
-                expected["nv/" + template.name] = (template.size, template.sha256)
-            } else {
-
-
-                legacyTemplate = template
-            }
+            expected["nv/" + baseline.chatTemplate.name] = (baseline.chatTemplate.size, baseline.chatTemplate.sha256)
             if let part = baseline.predictor, part.name == "mtp_experts_nvfp4.safetensors",
                paths.contains("nv/" + part.name) {
                 expected["nv/" + part.name] = (part.size, part.sha256)
@@ -175,17 +152,6 @@ struct Transfer: Sendable {
             done += size
             progress(Double(done) / Double(total))
         }
-        if let part = legacyTemplate {
-            let url = root.appendingPathComponent("nv/" + part.name)
-            if files.fileExists(atPath: url.path) {
-                let stamp = try Stamp(url, size: part.size)
-                guard try ModelFile.sha256(at: url, size: part.size) == part.sha256,
-                      try Stamp(url) == stamp else {
-                    throw IEXL3Failure("Wrong TensorFold chat template.")
-                }
-                checked[url] = stamp
-            }
-        }
         let common = root.appendingPathComponent(table)
         for item in active where !item.baseline {
             try Task.checkCancellation()
@@ -210,7 +176,7 @@ struct Transfer: Sendable {
         let result = Self(root: root, profiles: Profile.allCases.filter { active.contains($0) },
                           predictors: predictors, baselinePredictor: baselinePredictor,
                           reference: hasReference ? root.appendingPathComponent("reference.bf16") : nil,
-                          hash: hex(SHA256.hash(data: data)), stamps: checked)
+                          hash: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), stamps: checked)
         try result.check()
         return result
     }

@@ -53,9 +53,6 @@ actor ReplyBlock {
         options.maxReply = job.name == "corpus-6" ? 24 : 128
         options.presencePenalty = 0
         options.seed = 42
-        var machine = utsname()
-        uname(&machine)
-        let hardware = withUnsafeBytes(of: &machine.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let info = ProcessInfo.processInfo
         let thermal = Trial.thermal()
         guard !info.isLowPowerModeEnabled, ["nominal", "fair"].contains(thermal) else {
@@ -133,7 +130,7 @@ actor ReplyBlock {
                                residencyRequests: end.residencyRequests ?? 0, compactDrafts: end.compactDrafts ?? 0)
         }
         let digest = SHA256.hash(data: Data(reply.text.utf8)).map { String(format: "%02x", $0) }.joined()
-        return ReuseTrial(task: startup == nil ? "reuse" : "startup", startup: startup, hardware: hardware,
+        return ReuseTrial(task: startup == nil ? "reuse" : "startup", startup: startup, hardware: Trial.hardware(),
                           build: build, profile: profile, residentBits: end.residentBits, prediction: job.prediction,
                           transferHash: transfer.hash, cacheMiB: measuredCache, round: job.round,
                           index: index, restSeconds: rest, shared: shared, name: job.name, textHash: item.text_sha256, replyHash: digest,

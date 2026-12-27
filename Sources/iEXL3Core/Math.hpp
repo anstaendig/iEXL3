@@ -30,10 +30,6 @@ inline void require(bool valid, const char *message) {
 }
 constexpr u64 alignUp(u64 n, u64 alignment) { return (n + alignment - 1) / alignment * alignment; }
 
-constexpr u32 expertPayload(u32 halfBits,u32 hidden=Hidden,u32 ff=FF) {
-    return 3 * (2*(hidden+ff) + 4 + (hidden*ff/16)*halfBits);
-}
-constexpr u32 requiredSlots(u32 batch) { return std::min(batch*Active,Experts); }
 inline float bf16(uint16_t word) { return std::bit_cast<float>(u32(word) << 16); }
 inline float mul1(uint16_t state) {
     const u32 p = u32(state) * 0x83dcd12du;

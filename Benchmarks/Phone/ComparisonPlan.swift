@@ -116,7 +116,6 @@ struct ComparisonPlan: Sendable {
     }
 
     func measure(at index: Int, cache: Int, reference: URL?, transfer: Transfer?,
-                 root: URL = Trial.documentRoot, library: URL? = nil, workloads: URL? = nil,
                  replayCaches: Bool = false, window: TrialQueue.Stamp? = nil) async throws -> Reading {
         let job = jobs[index]
         func encode<T: Encodable>(_ row: T) throws -> Data {
@@ -135,7 +134,7 @@ struct ComparisonPlan: Sendable {
             }
             let row = try await Trial.run(job.profile, cache: cache, round: job.round,
                                           reference: job.phase == .quality ? reference : nil,
-                                          transfer: transfer, root: root, library: library)
+                                          transfer: transfer)
             let result = row.quality.map { String(format: "%.5f nats", $0.mean) }
                 ?? String(format: "%.2f tok/s", row.decodeRate ?? 0)
             return try Reading(json: encode(row), text: job.label + " · " + result,
@@ -146,7 +145,6 @@ struct ComparisonPlan: Sendable {
 
         let row = try await TurnTrial.run(job.profile, name: job.name, prediction: job.prediction,
                                          cache: cache, round: job.round, transfer: transfer,
-                                         root: root, library: library, workloads: workloads,
                                          promptBatch: repliesOnly || replayCaches ? 128 : 1024, replayCaches: replayCaches)
         if let counts = row.projectedCacheMisses {
             guard let trace = row.targetTraceHash else { throw IEXL3Failure("Missing target scores.") }

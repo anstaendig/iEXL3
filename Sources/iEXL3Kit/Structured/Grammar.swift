@@ -31,7 +31,6 @@ struct Grammar {
     private var surrogate: UInt32 = 0
     private var names: [[UInt8]]?
     private var window = 0..<0
-    private var integerOnly = false
     private var gapSpaces = 0
     private var gapBreak = false
     var boundedWhitespace = false
@@ -42,7 +41,7 @@ struct Grammar {
     init(_ schema: JSONSchema, keepsValues: Bool = false) {
         self.schema = schema
         self.keepsValues = keepsValues
-        rules = schema.branches[0].filter { schema.fits($0, room: JSONSchema.maxDepth) }
+        rules = schema.branches[0]
     }
 
     var complete: Bool {
@@ -75,8 +74,8 @@ struct Grammar {
     }
 
     var repeatableDigits: Bool {
-        guard case .number(.whole) = mode, integerOnly else { return false }
-        return !rules.contains { schema.nodes[$0].values != nil }
+        guard case .number(.whole) = mode else { return false }
+        return !rules.contains { schema.nodes[$0].values != nil || permits($0, "number") }
     }
 
     var numberRoom: Int { JSONSchema.numberLength - buffer.count }
@@ -164,8 +163,7 @@ struct Grammar {
             var owners = Set<Int>(), seen = Set<Int>(), expanded = [Int]()
             for rule in frame.rules {
                 guard let owner = slot(frame, rule), owners.insert(owner).inserted else { continue }
-                for id in schema.branches[owner] where schema.fits(id, room: JSONSchema.maxDepth - frame.depth)
-                    && seen.insert(id).inserted { expanded.append(id) }
+                for id in schema.branches[owner] where seen.insert(id).inserted { expanded.append(id) }
             }
             rules = expanded
         }
@@ -182,13 +180,11 @@ struct Grammar {
             guard !viable.isEmpty else { return false }
             rules = viable
             var choices = [String]()
-            names = nil
             mode = .string
             for id in viable {
                 guard let options = schema.nodes[id].values else { return true }
                 for case .string(let s) in options { choices.append(s) }
             }
-            guard !choices.isEmpty else { return false }
             choose(choices)
         case 116, 102, 110:
             let value: SchemaJSONValue = b == 110 ? .null : .bool(b == 116)
@@ -198,11 +194,6 @@ struct Grammar {
             let numeric = rules.filter { permits($0, "number") || permits($0, "integer") }
             guard !numeric.isEmpty else { return false }
             rules = numeric
-            let decimal = rules.contains { permits($0, "number") }
-            let spelled = rules.contains { id in
-                schema.nodes[id].numerals.contains { $0.contains { $0 == 46 || $0 == 69 || $0 == 101 } }
-            }
-            integerOnly = !decimal && !spelled
             mode = .number(b == 45 ? .sign : b == 48 ? .zero : .whole)
             buffer = [b]
             return possibleNumber()
@@ -224,15 +215,13 @@ struct Grammar {
         switch (state, b) {
         case (.sign, 48): mode = .number(.zero)
         case (.sign, 49...57), (.whole, 48...57): mode = .number(.whole)
-        case (.zero, 46), (.whole, 46):
-            guard !integerOnly else { return false }
-            mode = .number(.dot)
+        case (.zero, 46), (.whole, 46): mode = .number(.dot)
         case (.dot, 48...57), (.fraction, 48...57): mode = .number(.fraction)
         case (.exponent, 43), (.exponent, 45): mode = .number(.exponentSign)
         case (.exponent, 48...57), (.exponentSign, 48...57), (.power, 48...57): mode = .number(.power)
         default:
             guard state.terminal else { return false }
-            if (b == 69 || b == 101) && state != .power && !integerOnly {
+            if (b == 69 || b == 101) && state != .power {
                 mode = .number(.exponent)
             } else {
                 guard [9, 10, 13, 32, 44, 93, 125].contains(b) else { return false }
@@ -270,7 +259,6 @@ struct Grammar {
             guard first <= 0xdfff && last >= 0xdc00 else { return false }
         } else if first >= 0xdc00 && last <= 0xdfff { return false }
         guard let names else { return true }
-        if digits == 0 && surrogate == 0 { return names[window].contains { $0.count > buffer.count } }
         return names[window].contains { name in
             var bytes = name.dropFirst(buffer.count).makeIterator()
             var decoder = UTF8()
@@ -369,7 +357,6 @@ struct Grammar {
             guard possibleEscape(value, digits: count+1) else { return false }
             if count < 3 { mode = .hex(count+1, value); return true }
             if surrogate != 0 {
-                guard (0xdc00...0xdfff).contains(value) else { return false }
                 value = 0x10000 + (surrogate-0xd800)*1024 + (value-0xdc00)
                 surrogate = 0
             } else if (0xd800...0xdbff).contains(value) {
@@ -381,7 +368,6 @@ struct Grammar {
             mode = .string
             return scalar.utf8.allSatisfy { append($0) }
         }
-        if stack.isEmpty && result == nil && rules.isEmpty { return false }
         if b == 32 || b == 9 || b == 10 || b == 13 { return whitespace(b) }
         gapSpaces = 0
         gapBreak = false
@@ -390,7 +376,6 @@ struct Grammar {
         case .firstKey, .key:
             if phase == .firstKey && b == 125 { return close(b) }
             guard b == 34 else { return false }
-            names = nil
             if let keys = keys(stack.last!) { choose(keys) }
             mode = .string
             return names?.isEmpty != true

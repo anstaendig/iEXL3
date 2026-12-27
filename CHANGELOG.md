@@ -12,10 +12,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Memory warnings on A20 Pro:** The cache above `4096 MiB` now depends on free memory across the whole phone. iEXL3 keeps it at a memory warning while the phone has room and otherwise returns only that part. In ten matched conversations on the physical iPhone Duo this took 5.2% less time than a fixed `4096 MiB` cache, faster in all ten. `Telemetry.returnedCaches` counts each return.
 - **Input reads during replies:** The lexical rows of the last token in each pass load while the first layer runs, on four threads. Four matched conversations on the physical iPhone Duo all finished sooner. Replies took 1.8% less time after the first token, with identical tokens.
 - **Memory between messages on A20 Pro:** iEXL3 keeps the weights and expert cache resident until the reply ends and requests them again for each prompt. A cache growth held back by low memory is retried after 2 s instead of 30.
-- **iEXL3 Lab:** The verifiers print archived results under the `iEXL3` names.
+- **Stricter `--plan` and `tiktoken.model`:** `iexl3 --plan` reads its settings with the same code as chat and `--serve`, so it now rejects invalid `IEXL3_*` values it used to ignore. The vocabulary parser accepts only the standard form.
+- **Chat completions:** `json_schema.name` and `json_schema.strict` are no longer type-checked, and a malformed `json_schema` is ignored unless the response format type is `json_schema`.
+- **`ToolCallStream`:** Text inside `<think>...</think>` now passes through instead of being discarded. `Session` replies are unchanged.
+- **iEXL3 Lab:** `Tools/build-lab.sh` generates `Benchmarks/iEXL3Lab.xcodeproj`, which is no longer committed. `Tools/install_phone.py` is now only the Lab signing and transfer helper. The verifiers print archived results under the `iEXL3` names.
 
 ### Added
 - **`Session.prepareReply()`:** Brings the model’s memory back while the user types, so the next prompt does not wait for iOS to unpack it. In twelve matched four-reply conversations on the physical iPhone Duo, all twelve finished sooner with identical tokens. They took 8.6% less time with 20-second pauses and 24.9% less with 60-second pauses. The request ends by itself after 10 s without a Send. `SessionPreparation` makes the same request once the model has loaded.
+
+### Removed
+- **C ABI (breaking):** `IEXL3Options.read_parts` and the option flags `IEXL3_PIPELINE`, `IEXL3_PAGE_IO`, `IEXL3_STREAM_PREFILL` and `IEXL3_AUTO_HEAD`. `iexl3_defaults` always enabled them and they are now always on. The struct layout changed, so rebuild C callers and drop these names. The remaining flag values are unchanged.
+- **`iEXL3Kit` (breaking):** `Session.updateSampling(temperature:maxReply:)` (use `updateSampling(_:maxReply:)`), `Session.restore(_: Conversation)` (use `restore(_:settings:)`), `Settings.bypassCache`, `VisionInput.positionDelta`, `ModelLibrary.transfers(in:for:)` (use `localModels(in:for:)`), the `hidesReasoning` argument of `ToolCallStream` and the public initializer of `PreparedImage`. Settings saved as JSON by earlier versions still load. Settings saved by this version do not load in `0.0.2` or earlier.
+- **CLI:** `iexl3 --bench-driver`, the `--preload` option of `--bench-generate`, and `IEXL3_INSTALLER_PROGRESS` output from `--pack-ng4`. `Tools/pack-ng4.cpp` still reports progress.
 
 ### Fixed
 - **Model downloads:** Installs report progress inside each 128 MiB segment, and a reply larger than the requested segment is stopped at once.

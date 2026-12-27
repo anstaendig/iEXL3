@@ -12,9 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Ensure Metal toolchain
         run: |
-          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1 ||
-             ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1 ||
-             ! xcrun -sdk iphonesimulator metal --version >/dev/null 2>&1; then
+          if ! xcrun metal --version >/dev/null 2>&1; then
             xcodebuild -downloadComponent MetalToolchain
           fi
       - name: Verify

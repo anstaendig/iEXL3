@@ -13,13 +13,6 @@ public struct Model: Identifiable, Hashable, Sendable {
     public let revision: String
     public let files: [Part]
     public let predictor: Part?
-    init(id: String, repository: String, revision: String, files: [Part], predictor: Part? = nil) {
-        self.id = id
-        self.repository = repository
-        self.revision = revision
-        self.files = files
-        self.predictor = predictor
-    }
     public var bytes: Int64 { files.reduce(0) { $0 + $1.size } }
     public var card: URL { URL(string: "https://huggingface.co/\(repository)/tree/\(revision)")! }
     public var folderName: String { "Qwen4-\(id)-\(revision.prefix(10))" }
@@ -162,7 +155,7 @@ public actor ModelLibrary {
     private let manager = FileManager.default
     private var busy = false
     private let session: URLSession
-    private let chunkSize: Int64
+    private let chunkSize: Int64 = 128 << 20
     private let reserve: Int64
 
     public init() throws {
@@ -176,15 +169,13 @@ public actor ModelLibrary {
         config.timeoutIntervalForRequest = 90
         config.timeoutIntervalForResource = 3600
         session = URLSession(configuration: config)
-        chunkSize = 128 << 20
         reserve = 1 << 30
     }
 
-    init(root: URL, session: URLSession = .shared, chunkSize: Int64 = 128 << 20, reserve: Int64 = 0) {
+    init(root: URL) {
         self.root = root
-        self.session = session
-        self.chunkSize = chunkSize
-        self.reserve = reserve
+        session = .shared
+        reserve = 0
     }
 
     private func ready(_ item: Model) -> URL { root.appendingPathComponent(item.folderName, isDirectory: true) }
@@ -298,10 +289,6 @@ public actor ModelLibrary {
         return nil
     }
 
-    public func transfers(in documents: URL, for models: [Model]) -> [String: URL] {
-        localModels(in: documents, for: models).mapValues(\.folder)
-    }
-
     public func localModels(in documents: URL, for models: [Model]) -> [String: LocalModel] {
         var matches: [String: LocalModel] = [:]
         let roots = transferRoots(in: documents)
@@ -382,7 +369,6 @@ public actor ModelLibrary {
         try checkSpace(local == nil ? additional + min(chunkSize, additional) : 0)
         var complete: Int64 = 0
         for part in model.files {
-            try Task.checkCancellation()
             let path = partial.appendingPathComponent(part.name)
             let base = complete
             let report: @Sendable (Installation.Phase, Int64) -> Void = { phase, done in
@@ -391,7 +377,6 @@ public actor ModelLibrary {
             try await installPart(part, at: path, model: model, local: local, report: report)
             complete += part.size
         }
-        try Task.checkCancellation()
         try model.revision.write(to: partial.appendingPathComponent(".complete"), atomically: true, encoding: .utf8)
         try manager.moveItem(at: partial, to: dest)
         return dest
@@ -426,7 +411,6 @@ public actor ModelLibrary {
         try await installPart(part, at: partial, model: model, local: local) { phase, done in
             progress(Installation(phase: phase, file: part.name, completed: done, total: part.size))
         }
-        try Task.checkCancellation()
         if fileSize(target) != nil { try manager.removeItem(at: target) }
         try manager.moveItem(at: partial, to: target)
     }
@@ -495,7 +479,6 @@ public actor ModelLibrary {
             } else {
                 var offset = start
                 while offset < part.size {
-                    try Task.checkCancellation()
                     let chunk = min(chunkSize, part.size-offset)
                     try checkSpace(chunk * 2)
                     let origin = offset
@@ -528,7 +511,6 @@ public actor ModelLibrary {
         if let source, fileSize(source) != input.size { throw IEXL3Failure("Missing or incomplete n-gram table.") }
         var offset = start
         while offset < SmallTable.packed.size {
-            try Task.checkCancellation()
             let base = offset
             let slice = SmallTable.slice(at: base, maxBytes: chunkSize)
             try checkSpace(slice.produced + (source == nil ? slice.length : 0))

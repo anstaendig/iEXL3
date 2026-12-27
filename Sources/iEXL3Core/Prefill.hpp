@@ -24,10 +24,8 @@ class PromptTiles {
 public:
     u64 staging=0;
 
-    PromptTiles(Workspace &workspace,Work &jobs,Draft *predictor)
-        : w(workspace),work(jobs),draft(predictor) {}
     PromptTiles(Workspace &workspace,Pager &pager,Draft *predictor)
-        : PromptTiles(workspace,pager.work,predictor) {}
+        : w(workspace),work(pager.work),draft(predictor) {}
     PromptTiles(const PromptTiles &)=delete;
     PromptTiles &operator=(const PromptTiles &)=delete;
     ~PromptTiles() { bind(0); }

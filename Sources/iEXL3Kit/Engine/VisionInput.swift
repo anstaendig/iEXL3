@@ -2,11 +2,6 @@ import Foundation
 import ImageIO
 import iEXL3Core
 
-private final class VisionProgressObserver {
-    let report: @Sendable (Double) -> Void
-    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
-}
-
 public struct VisionInput: Sendable {
     public enum Format: Sendable { case bf16, fp16 }
     public let gridT, gridH, gridW, rows: Int
@@ -16,17 +11,8 @@ public struct VisionInput: Sendable {
     public static func estimatedTokens(for imageData: Data, maxPixels: Int = 589_824) -> (width: Int, height: Int, tokens: Int)? {
         guard !imageData.isEmpty,
               let source = CGImageSourceCreateWithData(imageData as CFData, nil),
-              CGImageSourceGetCount(source) > 0,
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let rawWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
-              let rawHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
-              rawWidth > 0, rawHeight > 0 else {
-            return nil
-        }
-        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.uint32Value ?? 1
-        let orientedWidth = (orientation >= 5 && orientation <= 8) ? rawHeight : rawWidth
-        let orientedHeight = (orientation >= 5 && orientation <= 8) ? rawWidth : rawHeight
-        let target = ImagePreprocessor.dimensions(width: orientedWidth, height: orientedHeight, maxPixels: maxPixels)
+              let oriented = ImagePreprocessor.orientedSourceDimensions(source) else { return nil }
+        let target = ImagePreprocessor.dimensions(width: oriented.width, height: oriented.height, maxPixels: maxPixels)
         return (target.width, target.height, (target.width / 32) * (target.height / 32))
     }
 
@@ -34,28 +20,9 @@ public struct VisionInput: Sendable {
                               progress: @escaping @Sendable (Double) -> Void = { _ in }) throws -> VisionInput {
         let prepared = try ImagePreprocessor.prepare(imageData, maxPixels: maxPixels)
         let hidden = try Self.modelHidden(directory: directory)
-        var words = [UInt16](repeating: 0, count: prepared.mergedRows * hidden)
-        var e = IEXL3Error()
-        let observer = VisionProgressObserver(progress)
-        let code = withExtendedLifetime(observer) {
-            let context = Unmanaged.passUnretained(observer).toOpaque()
-            let count = words.count
-            return prepared.rgb.withUnsafeBufferPointer { rgb in
-                words.withUnsafeMutableBufferPointer { out in
-                    iexl3_encode_image_file(directory.path, library?.path, rgb.baseAddress,
-                                           UInt32(prepared.width), UInt32(prepared.height),
-                                           out.baseAddress, count, { ctx, done, total in
-                                               guard let ctx, total > 0 else { return 1 }
-                                               Unmanaged<VisionProgressObserver>.fromOpaque(ctx).takeUnretainedValue()
-                                                   .report(Double(done) / Double(total))
-                                               return Task.isCancelled ? 1 : 0
-                                           }, context, &e)
-                }
-            }
-        }
-        guard code == 0 else {
-            if Task.isCancelled { throw CancellationError() }
-            throw IEXL3Failure(String(cString: iexl3_error_text(&e)))
+        let words = try prepared.encoded(hidden: hidden, progress: progress) {
+            iexl3_encode_image_file(directory.path, library?.path, $0, UInt32(prepared.width), UInt32(prepared.height),
+                                   $1, $2, $3, $4, &$5)
         }
         return try VisionInput(gridT: 1, gridH: prepared.gridH, gridW: prepared.gridW, embeddings: words, format: .fp16)
     }
@@ -93,7 +60,6 @@ public struct VisionInput: Sendable {
         return hidden
     }
 
-    public var positionDelta: Int { max(gridT, gridH / 2, gridW / 2) - rows }
     var tokens: [UInt32] { [248053] + Array(repeating: 248056, count: rows) + [248054] }
 
     static func withSpans<T>(_ images: [Self], firstPad: Int,

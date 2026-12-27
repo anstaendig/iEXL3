@@ -1,5 +1,4 @@
 import Foundation
-import Metal
 import iEXL3Kit
 
 enum Profile: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -108,9 +107,15 @@ struct Trial: Codable, Sendable {
         }
     }
 
+    static func hardware() -> String {
+        var machine = utsname()
+        uname(&machine)
+        return withUnsafeBytes(of: &machine.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+
     static func run(_ profile: Profile, cache: Int, round: Int, reference: URL?,
-                    transfer: Transfer?, root directory: URL = documentRoot, library: URL? = nil) async throws -> Trial {
-        let root = transfer?.root ?? directory
+                    transfer: Transfer?) async throws -> Trial {
+        let root = transfer?.root ?? documentRoot
         try transfer?.check()
         guard profile.ready(root) else { throw IEXL3Failure("Check the files in \(profile.folder).") }
         guard ProcessInfo.processInfo.thermalState != .critical else { throw IEXL3Failure("Let this device cool down.") }
@@ -118,17 +123,12 @@ struct Trial: Codable, Sendable {
         if profile.baseline {
             return try autoreleasepool {
                 try tensorFold(profile, folder: folder, cache: cache, round: round, reference: reference,
-                               transferHash: transfer?.hash, library: library)
+                               transferHash: transfer?.hash)
             }
         }
         let model = try Model.identify(folder: folder)
-        var options = Settings()
-        options.cacheMiB = cache
-        options.preparedWeights = true
-        options.batch = 1024
-        options.context = 4096
-        options.residentBits = profile.residentBits
-        let r = try await DeviceBenchmark.run(model: model, directory: folder, library: library, settings: options, reference: reference)
+        let options = TurnTrial.settings(profile, cache: cache, batch: 1024, prediction: false)
+        let r = try await DeviceBenchmark.run(model: model, directory: folder, settings: options, reference: reference)
         let requested = UInt64(cache) << 20
         guard r.end.cacheBytes <= requested, requested - r.end.cacheBytes < 2 * 1024 * 1024 else {
             throw IEXL3Failure("IEXL3 allocated \(r.end.cacheBytes >> 20) of \(cache) MiB. Lower the budget for both engines.")
@@ -146,9 +146,9 @@ struct Trial: Codable, Sendable {
     }
 
     private static func tensorFold(_ profile: Profile, folder: URL, cache: Int, round: Int,
-                                   reference: URL?, transferHash: String?, library: URL?) throws -> Trial {
+                                   reference: URL?, transferHash: String?) throws -> Trial {
         let trace = try Trace.standard()
-        let build = try BenchmarkBuild.current(library: library)
+        let build = try BenchmarkBuild.current()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -156,14 +156,8 @@ struct Trial: Codable, Sendable {
         let dump = root.appendingPathComponent("candidate.bf16")
         let bytes = trace.tokens.dropFirst().withUnsafeBytes { Data($0) }
         try bytes.write(to: forced)
-        guard bytes.count == 399*4, try Data(contentsOf: forced) == bytes else {
-            throw IEXL3Failure("Invalid forced token file.")
-        }
         var extra = ["CHECK_FIRST": String(trace.tokens[0]), "FORCED_IDS": forced.path]
         if reference != nil { extra["LOGITS_OUT"] = dump.path }
-        var machine = utsname()
-        uname(&machine)
-        let hardware = withUnsafeBytes(of: &machine.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let start = Date(), thermalStart = thermal()
         let count = trace.tokens.count
         var output = [UInt32](repeating: 0, count: count)
@@ -175,7 +169,7 @@ struct Trial: Codable, Sendable {
         guard stats.generated == count else { throw IEXL3Failure("Truncated TensorFold output.") }
         let quality = try reference.map { try Quality.compareBF16(candidate: dump, reference: $0, predictions: output) }
         let agreement = Double(zip(trace.teacher,output).filter { $0 == $1 }.count)/Double(count)
-        return Trial(date: start, build: build, hardware: hardware, operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
+        return Trial(date: start, build: build, hardware: hardware(), operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
                      simulator: simulated, thermalStart: thermalStart, thermalEnd: thermalEnd,
                      lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, profile: profile,
                      transferHash: transferHash,

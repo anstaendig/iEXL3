@@ -9,12 +9,6 @@ public struct PreparedImage: Sendable {
     public var gridH: Int { height / 16 }
     public var gridW: Int { width / 16 }
     public var mergedRows: Int { (height / 32) * (width / 32) }
-
-    public init(rgb: [Float], width: Int, height: Int) {
-        self.rgb = rgb
-        self.width = width
-        self.height = height
-    }
 }
 
 public enum ImagePreprocessor {
@@ -55,12 +49,10 @@ public enum ImagePreprocessor {
             outW = max(patchMultiple, Int(floor(Double(outW) * scale / factor)) * patchMultiple)
             outH = max(patchMultiple, Int(floor(Double(outH) * scale / factor)) * patchMultiple)
             while outW * outH > clampedMax {
-                if outW >= outH && outW > patchMultiple {
+                if outW >= outH {
                     outW -= patchMultiple
-                } else if outH > patchMultiple {
-                    outH -= patchMultiple
                 } else {
-                    break
+                    outH -= patchMultiple
                 }
             }
         }
@@ -79,34 +71,20 @@ public enum ImagePreprocessor {
             throw IEXL3Failure("Unsupported or corrupted image data.")
         }
 
-        let target: (width: Int, height: Int)
-        let cgImage: CGImage
-        if let oriented = orientedSourceDimensions(source) {
-            target = dimensions(width: oriented.width, height: oriented.height, maxPixels: maxPixels)
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: max(target.width, target.height)
-            ]
-            guard let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-                throw IEXL3Failure("Failed to decode image.")
-            }
-            cgImage = decoded
-        } else {
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: Int(Double(budget(maxPixels)).squareRoot()) * 2
-            ]
-            guard let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-                  decoded.width > 0, decoded.height > 0 else {
-                throw IEXL3Failure("Failed to decode image.")
-            }
-            target = dimensions(width: decoded.width, height: decoded.height, maxPixels: maxPixels)
-            cgImage = decoded
+        let planned = orientedSourceDimensions(source).map {
+            dimensions(width: $0.width, height: $0.height, maxPixels: maxPixels)
         }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: planned.map { max($0.width, $0.height) }
+                ?? Int(Double(budget(maxPixels)).squareRoot()) * 2
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            throw IEXL3Failure("Failed to decode image.")
+        }
+        let target = planned ?? dimensions(width: cgImage.width, height: cgImage.height, maxPixels: maxPixels)
 
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let bytesPerRow = target.width * 4
@@ -154,7 +132,7 @@ public enum ImagePreprocessor {
         return PreparedImage(rgb: rgb, width: target.width, height: target.height)
     }
 
-    private static func orientedSourceDimensions(_ source: CGImageSource) -> (width: Int, height: Int)? {
+    static func orientedSourceDimensions(_ source: CGImageSource) -> (width: Int, height: Int)? {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let rawWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
               let rawHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,

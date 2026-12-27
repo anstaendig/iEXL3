@@ -39,9 +39,6 @@ package enum SmallTable {
     }
 
     static func packRows(_ data: Data) throws -> Data {
-        guard !data.isEmpty, data.count % Int(sourceStride) == 0 else {
-            throw IEXL3Failure("An n-gram row is incomplete.")
-        }
         let count = data.count / Int(sourceStride) * Int(stride)
         var result = Data(count: count)
         let status = data.withUnsafeBytes { src in
@@ -54,7 +51,7 @@ package enum SmallTable {
         return result
     }
 
-    package static func pack(_ input: URL, to output: URL, progress: (Int64) -> Void) throws {
+    package static func pack(_ input: URL, to output: URL) throws {
         let size = try input.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard size.map(Int64.init) == source.size else { throw IEXL3Failure("Unexpected n-gram table size.") }
         let descriptor = open(output.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
@@ -63,7 +60,7 @@ package enum SmallTable {
         var hash = SHA256()
         do {
             try append(input, fileOffset: 0, length: source.size, includesHeader: true,
-                       to: out, hash: &hash, progress: progress)
+                       to: out, hash: &hash) { _ in }
             try out.close()
             let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
             guard digest == packed.sha256 else { throw IEXL3Failure("The packed n-gram table does not match.") }

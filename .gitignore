@@ -1,10 +1,10 @@
 .research/
 .build/
 .derived/
+/Benchmarks/iEXL3Lab.xcodeproj/
 .cache/
 .venv/
 /Ready for iPhone/
-/Releases/
 *.ng4
 *.bf16
 *.f32
@@ -12,7 +12,6 @@
 .iexl3-building
 .iexl3-draft
 .iexl3-draft-building
-/Transfer/
 .DS_Store
 *.xcuserstate
 xcuserdata/
@@ -23,7 +22,6 @@ xcuserdata/
 __pycache__/
 *.pyc
 build/
-/Install iEXL3.app/
 
 .swiftpm/
 *.mobileprovision

@@ -144,7 +144,7 @@ def install(paths, parent, copy, extra_memory):
     subprocess.run([BASE / "Tools/build-lab.sh", "phone"], cwd=BASE, check=True)
     with tempfile.TemporaryDirectory(dir=parent, prefix=".iexl3-transfer-") as work:
         snapshot = stage(paths, Path(work), copy)
-        bundle = iphone.sign_and_install(phone, team, extra_memory, lab=True)
+        bundle = iphone.sign_and_install(phone, team, extra_memory)
         print("Copying the verified comparison. Keep the phone connected.", flush=True)
         iphone.copy_folder(phone, bundle, snapshot)
     print("Open iEXL3 Lab and wait for file verification before starting a comparison.")

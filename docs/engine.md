@@ -70,7 +70,7 @@ flowchart TD
    - For the original 35B geometry on A20 Pro iPhones, the 2.5-bit routed prompt kernel groups rows for one expert in multiples of eight through 64. One group can include up to seven further rows using the original dot-product order. As the GPU processes one tile, it loads the next packed words. Groups stay inside the 1,024-pair task tile. Both 128-thread kernels must be available. Older libraries use the ordinary 8, 16 and 32-row projections. The 1–4 row decode path is unchanged.
    - The same devices can retain separate tile routing buffers for text windows of 3,072 through 8,192 rows, with at least 128 rows in the last tile. The batch size must be 1,024. Streaming and lookahead must both be active. The first two layers alternate between two sets of routing buffers. Once the second layer has consumed the lexical inputs, later tiles reuse those buffers for their routing activations. While the pager reads experts for the first tile, Metal runs its shared expert and routes the rest of the window. Later tiles keep their own task lists and route outputs, so the engine can encode them without waiting for the previous tile to release a routing buffer. Each layer still processes tiles in token order. If the remaining staging budget or an allocation falls short, the engine uses two alternating buffers or processes one tile at a time.
 6. **Native K4 Vocabulary Head & Deterministic CPU Sampler ([`Math.hpp`](../Sources/iEXL3Core/Math.hpp), [`Constraint.hpp`](../Sources/iEXL3Core/Constraint.hpp)):**
-   - Projects into `V = 248,320` logits using either the checkpoint's native 4-bit EXL3 trellis head (`IEXL3_AUTO_HEAD` on `2.65`, `K2`, `3.17`, avoiding re-quantization loss and saving `60–303 MiB`) or the resident dense head.
+   - Projects into `V = 248,320` logits using either the checkpoint's native 4-bit EXL3 trellis head (on `2.65`, `K2`, `3.17`, avoiding re-quantization loss and saving `60–303 MiB`) or the resident dense head.
    - Sampling runs on CPU in FP32 with NEON acceleration (or bitset scanning when constrained), deterministic tie-breaking by lowest token ID, top-k / top-p / temperature scaling, and strictly one PRNG advance per sampled multi-candidate token.
 
 ---
@@ -148,7 +148,7 @@ sequenceDiagram
    - Splits the expert cache across up to `IEXL3_BANKS = 17` Metal buffers (each capped at `min(device.maxBufferLength, 1 GiB)` with whole-slot alignment so a `4 GiB` cache works even on `256 MiB`-per-buffer devices) bound through a single Metal argument buffer.
    - On the A20 Pro automatic profile, iEXL3 reads the first prompt with at most `4096 MiB` of cache. Before the first generated token's next pass it checks free memory again and adds whole Metal banks up to `4608 MiB`. A refused allocation or a cancellation keeps the smaller cache. The extra banks also depend on how much memory the whole phone has left. See [Memory](#memory-warnings-and-phone-wide-shortages).
 2. **4 KiB APFS/NVMe Block Alignment ([`Checkpoint.mm`](../Sources/iEXL3Core/Checkpoint.mm), [`Pager.hpp`](../Sources/iEXL3Core/Pager.hpp)):**
-   - Instead of padding file reads to `16 KiB` Darwin VM pages, `Checkpoint` aligns direct `F_NOCACHE` (`IEXL3_BYPASS_FILE_CACHE`) expert reads to **4 KiB APFS/NVMe physical blocks** (`IEXL3_PAGE_IO`). Each 32-bit GPU slot ticket packs `physicalSlot | ((prefixBytes / 4) << 16)`: the kernel offsets its pointer by the high 16-bit word displacement so leading block bytes never enter dot products, fitting `+19` extra experts in `1,536 MiB` (`+32` in `2,560 MiB`) and cutting read amplification.
+   - Instead of padding file reads to `16 KiB` Darwin VM pages, `Checkpoint` aligns direct `F_NOCACHE` (`IEXL3_BYPASS_FILE_CACHE`) expert reads to **4 KiB APFS/NVMe physical blocks**. Each 32-bit GPU slot ticket packs `physicalSlot | ((prefixBytes / 4) << 16)`: the kernel offsets its pointer by the high 16-bit word displacement so leading block bytes never enter dot products, fitting `+19` extra experts in `1,536 MiB` (`+32` in `2,560 MiB`) and cutting read amplification.
 3. **Early Route Publication & Single-SIMD `select_cached` Indirect Dispatch:**
    - As soon as `route_top8` finishes, the GPU commits a tiny buffer so the CPU sees the chosen expert IDs *before* the shared dense expert or next-layer forecast runs.
    - Simultaneously, `select_cached` inspects a `1 KiB` GPU snapshot of the current layer's `256` slot mappings in a single 32-lane SIMD group, deduplicates hits across the `1..4` batch rows, writes disjoint hit task descriptors (`Work::hitOffset`), and populates **5 indirect threadgroup grids** (`dispatchThreadgroups(indirectBuffer:...)`). All cached experts run on the GPU while NVMe reads are in flight.
@@ -163,7 +163,7 @@ sequenceDiagram
    - Across `1..4` MTP rows, candidate experts are ranked by **standardized margin above the 9th-place logit** (`(s - s_9) / sigma`) so confident picks from any speculative row take priority.
    - Up to `forecast_depth = 6` missing candidates dispatch into `MaxFutures = 16` **unmapped** physical pool slots, each tracked by its own `dispatch_group_t`. When layer `i+1`'s real router matches an in-flight future, the pager waits *only* on that future's `dispatch_group_t` and swaps its physical slot index into `SlotMap` in **O(1)**; unused forecasts drain asynchronously in the background without ever blocking a GPU fence.
 6. **Multi-Tile Streamed Prefill & Layer Rebalancing ([`Prefill.hpp`](../Sources/iEXL3Core/Prefill.hpp)):**
-   - Long prompts (`IEXL3_STREAM_PREFILL`) group up to `32` consecutive tiles (`1,024` tokens/tile, staging capped at `384 MiB` with `>= 448 MiB` headroom) at each layer before advancing to the next layer, pinning each loaded expert across all tiles in the window and overlapping tile `t+1` routing with tile `t` NVMe reads via double-buffered route descriptors (`~8.2 MiB`). At the end of prefill, protected cache slots are rebalanced evenly across all `40` layers (weighting whole-prompt frequency and the final `64` tokens equally) so layer `0` isn't starved when decode starts.
+   - Long prompts group up to `32` consecutive tiles (`1,024` tokens/tile, staging capped at `384 MiB` with `>= 448 MiB` headroom) at each layer before advancing to the next layer, pinning each loaded expert across all tiles in the window and overlapping tile `t+1` routing with tile `t` NVMe reads via double-buffered route descriptors (`~8.2 MiB`). At the end of prefill, protected cache slots are rebalanced evenly across all `40` layers (weighting whole-prompt frequency and the final `64` tokens equally) so layer `0` isn't starved when decode starts.
 
 ---
 
@@ -266,25 +266,10 @@ Dependencies flow strictly bottom-up without circular layers or runtime bloat:
 
 ![iEXL3 engine and layer architecture: Metal GPU layer, iEXL3Core, iEXL3Kit, and consumers](assets/architecture.svg)
 
-```mermaid
-flowchart BT
-    Shaders["Shaders/ (Metal 3.1: Static q35_* + Function Constants) & Accelerators/ (Metal 4 TensorOps)"]
-    Core["Sources/iEXL3Core/ (C++20 / Obj-C++ Runtime behind C ABI include/iEXL3.h)"]
-    Kit["Sources/iEXL3Kit/ (Swift 6 SDK: Engine, Tools, Structured, Models, Conversation, Benchmark)"]
-    CLI["Sources/iEXL3CLI/ (iexl3 CLI & Network.framework OpenAI HTTP/SSE Server)"]
-    App["Sibling RillApp (iOS / macOS UI)"]
-
-    Shaders --> Core
-    Core --> Kit
-    Kit --> CLI
-    Shaders --> App
-    Kit --> App
-```
-
 - **`iEXL3Core` ([`Sources/iEXL3Core/include/iEXL3.h`](../Sources/iEXL3Core/include/iEXL3.h)):** Owns `ModelConfig`, `MemoryPlan`, `Checkpoint`, `Resident`, `Pager`, `Draft`, `VisionPlan`, `Constraint`, and `iexl3_self_test`. Thread-affine per `iEXL3*` handle except lock-free `iexl3_cancel` and `iexl3_request_cache_reduction`.
 - **`iEXL3Kit` ([`Sources/iEXL3Kit/`](../Sources/iEXL3Kit)):**
   - `Engine/`: `Session` actor serializing generation and cancellation, BPE `Tokenizer` (`tiktoken.model` + pinned Qwen4 chat/tool/vision rendering where untrusted user/tool strings never mint control tokens), atomic-turn `ContextWindow`, `SessionPreparation`, and `VisionInput`. Native prefill and decode run synchronously on the caller's thread because `iEXL3*` handles are thread-affine, so actor messages such as `telemetry` and cache servicing queue behind an active reply by design.
-  - `Tools/`: `ToolDefinition`, `ToolCall` and `ToolResult`. The incremental `ToolCallStream` state machine (`Visible` / `Hidden <think>` / `Call <tool_call>`), which handles arbitrary UTF-8 chunk splits, lives in `Conversation/AnswerBlocks.swift`.
+  - `Tools/`: `ToolDefinition`, `ToolCall` and `ToolResult`. The incremental `ToolCallStream` state machine (`Visible` / `Call <tool_call>`), which handles arbitrary UTF-8 chunk splits, lives in `Conversation/AnswerBlocks.swift`.
   - `Structured/`: `JSONSchema` compiler (`type`, `properties`, `required`, `additionalProperties`, `items`, `prefixItems`, `minItems`/`maxItems`, scalar `enum`/`const`, `anyOf`, `$defs`, local `$ref`), byte-level `Grammar` pushdown automaton, and lazy `248,320`-bit `TokenMask` vocabulary index (`~0.001–0.06 ms` per step on Mac, engaging automatically after `</think>` when reasoning is enabled).
   - `Models/`, `Conversation/`, `Benchmark/`: SHA-256 catalog verifier, NG4 `SmallTable` packer, incremental Markdown/code `AnswerStream`, and device benchmark helpers shared with `RillApp`.
 - **`iEXL3CLI` ([`Sources/iEXL3CLI/`](../Sources/iEXL3CLI)):** Single-binary CLI (`--self-test`, `--plan`, multi-turn chat, `--serve`).

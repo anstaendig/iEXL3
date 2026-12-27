@@ -176,10 +176,6 @@ public struct JSONSchema: Sendable, Codable, Equatable {
         heights[id][kind].map { $0 <= room } ?? false
     }
 
-    func fits(_ id: Int, room: Int) -> Bool {
-        heights[id].values.contains { $0 <= room }
-    }
-
     func reachable(_ member: Int?, room: Int) -> Bool {
         floors[member ?? anything] <= room
     }
@@ -336,9 +332,7 @@ private struct Compiler {
         return try add(item, path: pointer)
     }
 
-    private mutating func add(_ value: SchemaJSONValue, path: String? = nil, depth: Int = 0) throws -> Int {
-        if let path, let id = paths[Array(path.utf8)] { return id }
-        guard depth < Self.maxNesting else { throw IEXL3Failure("This JSON schema nests deeper than 128 levels.") }
+    private mutating func add(_ value: SchemaJSONValue, path: String? = nil) throws -> Int {
         guard nodes.count < 8191 else { throw IEXL3Failure("This JSON schema has more than 8191 subschemas.") }
         let id = nodes.count
         nodes.append(SchemaNode())
@@ -348,9 +342,6 @@ private struct Compiler {
         let constraints = Set(fields.keys).subtracting(Self.annotations)
         if constraints.contains("$ref") || constraints.contains("anyOf"), constraints.count > 1 {
             throw IEXL3Failure("‘$ref’ and ‘anyOf’ must be the only constraint in their schema object.")
-        }
-        func child(_ value: SchemaJSONValue) throws -> Int {
-            try add(value, depth: depth + 1)
         }
         func strings(_ value: SchemaJSONValue) throws -> Set<String> {
             guard case .array(let list) = value else { throw invalid }
@@ -387,18 +378,18 @@ private struct Compiler {
                 guard case .object(let dict) = v else { throw invalid }
                 for (name, schema) in dict.sorted(by: { $0.key < $1.key }) {
                     try register(name)
-                    n.properties[name] = try child(schema)
+                    n.properties[name] = try add(schema)
                 }
             case "$defs", "definitions":
                 guard case .object = v else { throw invalid }
             case "required":
                 n.required = try strings(v)
                 for name in n.required { try register(name) }
-            case "additionalProperties": n.additional = try child(v)
-            case "items": n.items = try child(v)
+            case "additionalProperties": n.additional = try add(v)
+            case "items": n.items = try add(v)
             case "prefixItems", "anyOf":
                 guard case .array(let list) = v, !list.isEmpty else { throw invalid }
-                let ids = try list.map { try child($0) }
+                let ids = try list.map { try add($0) }
                 if key == "prefixItems" { n.prefix = ids } else { n.alternatives = ids }
             case "minItems", "maxItems":
                 guard case .number(let raw) = v, let count = DecimalNumber(raw)?.natural else { throw invalid }
@@ -415,7 +406,6 @@ private struct Compiler {
             case "$ref":
                 guard case .string(let ref) = v, ref.utf8.first == 35, let pointer = ref.removingPercentEncoding,
                       pointer == "#" || pointer.utf8.starts(with: "#/".utf8) else { throw invalid }
-                n.reference = id
                 pending.append((id, pointer))
             case "oneOf": throw IEXL3Failure("Unsupported JSON Schema keyword ‘oneOf’; use ‘anyOf’.")
             case _ where Self.annotations.contains(key): break
@@ -429,8 +419,6 @@ private struct Compiler {
         nodes[id] = n
         return id
     }
-
-    static let maxNesting = 128
 
     mutating func register(_ name: String) throws {
         let bytes = Array(name.utf8)

@@ -65,24 +65,19 @@ struct MemoryPlan {
     }
 
     static bool useTrellis(const IEXL3Options &opt,u32 headHalfBits) {
-        return (opt.flags&IEXL3_AUTO_HEAD) && headHalfBits==8 && opt.resident_bits<=8;
+        return headHalfBits==8 && opt.resident_bits<=8;
     }
 
-    static u64 weightBudget(u32 bits,u32 expertHalfBits,u32 headHalfBits,bool native) {
+    static u64 weightBudget(u32 bits,u32 expertHalfBits,bool native) {
 
         u64 dense=(bits==16 ? 4900 : 600+275*bits)*MiB;
         if(bits==4 && expertHalfBits==4)dense+=81*MiB;
-        if(native && headHalfBits && bits<=8) {
-            const int saving=int(2*(bits+1))-int(headHalfBits);
-            if(saving>0)dense-=u64(saving)*28*MiB;
-            else dense+=u64(-saving)*31*MiB;
-        }
+        if(native)dense-=u64(2*bits-6)*28*MiB;
         return dense;
     }
 
     static MemoryPlan choose(IEXL3Options opt,u32 expertHalfBits,u64 available,u32 headHalfBits=0,
                              u32 slotBytes=0,const ModelConfig &c={}) {
-        c.validate();
         if(!c.hasMtp) {
             require(!(opt.flags&IEXL3_MTP),"Checkpoint has no MTP layer");
             opt.flags&=~IEXL3_AUTO_MTP;
@@ -91,7 +86,7 @@ struct MemoryPlan {
         require(opt.context<=c.maxPositions,"Context exceeds max_position_embeddings");
 
         auto weights=[&](u32 bits,bool native) {
-            const u64 base=weightBudget(bits,expertHalfBits,headHalfBits,native);
+            const u64 base=weightBudget(bits,expertHalfBits,native);
             if(c.legacy())return base;
             const u64 attention=std::max(4ull*c.valueWidth(),3ull*c.queryWidth()+2*c.kvWidth()+640);
             const u64 perLayer=4*c.hc()*256ull+c.hidden*(attention+3*c.ff);
@@ -103,7 +98,7 @@ struct MemoryPlan {
         require(opt.context>=128 && opt.context<=65536 && opt.batch<=2048 &&
                 (!opt.resident_bits || opt.resident_bits==4 || opt.resident_bits==5 ||
                  opt.resident_bits==6 || opt.resident_bits==8 || opt.resident_bits==16) &&
-                opt.read_parts>=1 && opt.read_parts<=8 && opt.forecast_depth<=Active,
+                opt.forecast_depth<=Active,
                 "Unsupported model options");
         const u32 compressed=opt.flags&(IEXL3_KV4|IEXL3_KV8);
         require(!compressed || (opt.context>=8192 && compressed!=(IEXL3_KV4|IEXL3_KV8)),
@@ -128,8 +123,7 @@ struct MemoryPlan {
             opt.resident_bits=expertHalfBits==4 && headHalfBits!=8 ? 4 : room>=4800 ? 8 :
                               room>=4300 ? 6 : room>=4000 ? 5 : 4;
 
-            if(expertHalfBits<=5 && headHalfBits==8 && opt.resident_bits==8 &&
-               useTrellis(opt,headHalfBits)) {
+            if(expertHalfBits<=5 && opt.resident_bits==8 && useTrellis(opt,headHalfBits)) {
                 const u32 batch=opt.batch ? opt.batch : std::min(opt.context,1024u);
                 const u64 target=std::min(3072u,opt.cache_mib ? opt.cache_mib : 3072u)*MiB;
                 const bool draft=(opt.flags&(IEXL3_AUTO_MTP|IEXL3_MTP)) && batch>=2 &&
@@ -171,7 +165,7 @@ struct MemoryPlan {
         MemoryPlan plan{opt,dense,reserve,width,native};
 
         u64 stride=slotBytes ? slotBytes : c.payload(expertHalfBits);
-        if(!slotBytes && (opt.flags&IEXL3_PAGE_IO))stride=alignUp(stride+4095,4096);
+        if(!slotBytes)stride=alignUp(stride+4095,4096);
         const auto minCache=c.requiredSlots(opt.batch)*alignUp(stride,256);
         require(plan.cacheBudget(available-reserve-dense)>=minCache,
                 "The expert cache cannot hold a prompt batch. Increase its limit or reduce the batch or context.");

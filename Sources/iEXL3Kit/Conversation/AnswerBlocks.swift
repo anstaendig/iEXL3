@@ -156,19 +156,15 @@ public enum ToolEvent: Equatable, Sendable {
 public struct ToolCallStream: Sendable {
     private static let open = Array("<tool_call>".utf8)
     private static let close = Array("</tool_call>".utf8)
-    private static let think = Array("<think>".utf8)
-    private static let endThink = Array("</think>".utf8)
     private let tools: [ToolDefinition]
-    private let hidesReasoning: Bool
     private var utf8 = UTF8Stream()
     private var prefix = [UInt8]()
     private var body = [UInt8]()
-    private enum State { case visible, hidden, call }
+    private enum State { case visible, call }
     private var state = State.visible
 
-    public init(tools: [ToolDefinition] = [], hidesReasoning: Bool = true) {
+    public init(tools: [ToolDefinition] = []) {
         self.tools = tools
-        self.hidesReasoning = hidesReasoning
     }
 
     public static func parse(_ text: String, tools: [ToolDefinition] = []) -> [ToolEvent] {
@@ -187,16 +183,13 @@ public struct ToolCallStream: Sendable {
         for byte in data {
             prefix.append(byte)
             switch state {
-            case .hidden:
-                while !Self.endThink.starts(with: prefix) { prefix.removeFirst() }
-                if prefix == Self.endThink { state = .visible; prefix.removeAll() }
             case .visible:
-                while !Self.open.starts(with: prefix) && !(hidesReasoning && Self.think.starts(with: prefix)) {
+                while !Self.open.starts(with: prefix) {
                     visible.append(prefix.removeFirst())
                 }
-                if prefix == Self.open || (hidesReasoning && prefix == Self.think) {
+                if prefix == Self.open {
                     flush(true)
-                    state = prefix == Self.open ? .call : .hidden
+                    state = .call
                     prefix.removeAll()
                 }
             case .call:
@@ -215,7 +208,7 @@ public struct ToolCallStream: Sendable {
         }
         if final {
             if state == .call { visible.append(contentsOf: Self.open + body) }
-            if state != .hidden { visible.append(contentsOf: prefix) }
+            visible.append(contentsOf: prefix)
             state = .visible; body.removeAll(); prefix.removeAll()
         }
         flush(final)

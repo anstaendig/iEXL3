@@ -5,7 +5,6 @@
 #include <sys/mman.h>
 #include <os/proc.h>
 #include <TargetConditionals.h>
-#include <dispatch/dispatch.h>
 
 extern "C" uint64_t iexl3_available_memory(void) {
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
@@ -54,16 +53,11 @@ void Workspace::allocate(GPU &gpu,u32 batch,u32 context,bool allLogits) {
     capacity=batch;
 }
 void Workspace::shrinkToDecode(GPU &gpu,u32 context) {
-    if(capacity<=IEXL3_MAX_BLOCK)return;
-    std::vector<float> saved;
-    if(logits && logits.contents) {
-        saved.resize(gpu.config.vocab);
-        std::memcpy(saved.data(),logits.contents,size_t(gpu.config.vocab)*sizeof(float));
-    }
+    const auto *row=static_cast<const float *>(logits.contents);
+    const std::vector<float> saved(row,row+gpu.config.vocab);
     *this=Workspace{};
     allocate(gpu,IEXL3_MAX_BLOCK,context);
-    if(!saved.empty())
-        std::memcpy(logits.contents,saved.data(),size_t(gpu.config.vocab)*sizeof(float));
+    std::memcpy(logits.contents,saved.data(),size_t(gpu.config.vocab)*sizeof(float));
 }
 Matrix Engine::matrix(const std::string &key,u32 k,u32 n,u32 bits) {
 
@@ -135,7 +129,6 @@ void Engine::ensureAttention(u32 end) {
     if(end<=attentionRows)return;
     const KVLayout layout(options,options.batch,gpu.config);
     const auto rows=layout.growth(end,options.context);
-    require(rows>=end,"Attention window exceeded");
     const u64 before=attentionRows ? layout.bound(attentionRows) : 0,after=layout.bound(rows);
     const u32 count=gpu.config.fullLayers()+u32(bool(draft));
     const u64 needed=(after-before)*count+before+(256ull<<20);
@@ -235,10 +228,9 @@ void Engine::reserveRollback(Layer &l,u32 i) {
 Engine::Engine(const char *folder,const char *library,IEXL3Options opts,IEXL3Progress progress,void *ctx)
     : modelFolder(folder),source(folder),gpu(library,source.config),options(opts),layers(source.config.layers) {
     const double t0=timeNow();
-    constexpr u64 MiB=1ull<<20;
     const auto available=iexl3_available_memory();
     const auto projection=source.linear("lm_head",gpu.config.hidden,gpu.config.vocab);
-    if(opts.flags & IEXL3_PAGE_IO) source.alignExperts(opts.read_parts==1);
+    source.alignExperts();
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
 
     const u32 deferred=(opts.flags&IEXL3_FILE_WEIGHTS) && (opts.flags&(IEXL3_MTP|IEXL3_AUTO_MTP))
@@ -301,7 +293,7 @@ Engine::Engine(const char *folder,const char *library,IEXL3Options opts,IEXL3Pro
     }
     if(opts.flags & IEXL3_BYPASS_FILE_CACHE)source.bypassFileCache();
     const u64 free=iexl3_available_memory();
-    const u64 guard=384*MiB+MemoryPlan::workspaceGrowth(std::min(opts.batch,256u),opts.context,gpu.config);
+    const u64 guard=384*MemoryPlan::MiB+MemoryPlan::workspaceGrowth(std::min(opts.batch,256u),opts.context,gpu.config);
     const u64 allocated=gpu.device.currentAllocatedSize;
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
     const bool reused=gpu.a20Pro && gpu.config.legacy() && stats.reused_weights;
@@ -328,7 +320,7 @@ Engine::Engine(const char *folder,const char *library,IEXL3Options opts,IEXL3Pro
     if(goal>budget)extraCapacity=goal;
     gpu.executionStats.cache_budget_bytes=budget;
     pager=std::make_unique<Pager>(gpu,source,opts.batch,budget,opts.flags&IEXL3_LOOKAHEAD ? opts.forecast_depth : 0u,
-                                  opts.read_parts,0,extraCapacity!=0);
+                                  0,extraCapacity!=0);
     stats.cache_bytes=pager->size(); stats.cache_slots=pager->slots();
     if(pager->canShrink())cacheState=CacheState::ready;
     stats.batch=opts.batch;
@@ -341,7 +333,7 @@ Engine::Engine(const char *folder,const char *library,IEXL3Options opts,IEXL3Pro
     if(progress)progress(ctx,gpu.config.layers+1,gpu.config.layers+1);
 }
 void Engine::reset() {
-    gpu.discard();pager->drain();
+    gpu.discard();pager->finishReads();
     forecastRows=0;
     dropPrompt();
     if((attentionRows>512 || !valid) && incrementalAttention()) {
