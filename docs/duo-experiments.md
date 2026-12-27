@@ -138,6 +138,7 @@ Ideas from two reviews of the A20 Pro and its 256 GB storage on December 21 and 
 | Hardware profiling | Draw streaming text less often | The app redraws after every token on a 120 Hz screen, which shares the GPU and power with the model. | Needs a change in the Rill app. Ask first |
 | Hardware profiling | Long chats open, closed and charging | The hinge spreads heat between both halves. Passes were 5–9% slower late in long runs, and nobody has compared the phone open and closed. | Part of the final combined check |
 | Hardware profiling | Turn Game Mode support off | Anemll Forge reports steadier GPU speed in long replies after setting one app key to false. Nobody has checked this here. | Part of the final combined check |
+| Long-context attention | Share the attention kernels between text and images | Text and image prompts use separate copies of five small kernels. On the Mac the image versions gave the same bytes for plain text, so the text copies could go. That removes about 24 lines but adds a position check to every row. It is a cleanup and is not expected to save time. | Checked on the Mac. Merge only if prompts and replies are no slower on the Duo |
 
 ## Experiment history
 
