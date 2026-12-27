@@ -7,9 +7,10 @@ import re
 import sys
 import uuid
 
+import duo_report
 import verify_phone
 import verify_turns
-from verify_phone import check
+from verify_phone import CATALOG, NV, check, fields
 from verify_turns import PROFILES, TASKS, REST_INTERVALS
 
 DUO = "iPhone19,4"
@@ -46,7 +47,7 @@ def replies_schedule(profiles, rounds, predictions):
 def comparisons(scores, rates):
     results = []
     for candidate in scores:
-        if not candidate.startswith("Rill "):
+        if not candidate.startswith("iEXL3 "):
             continue
         for control in scores:
             if not control.startswith("TensorFold "):
@@ -82,7 +83,7 @@ def _validate(entries, *, diagnostic, partial):
               "Use this option only for an interrupted reply test")
     batch = 128 if replies else 1024
     rounds = first["rounds"]
-    rest = first.get("restSeconds", 0)
+    rest = first["restSeconds"]
     check(type(rest) is int and rest in REST_INTERVALS, "Invalid rest interval")
     check(isinstance(first["session"], str) and str(uuid.UUID(first["session"])).upper() == first["session"],
           "Invalid comparison session")
@@ -95,8 +96,7 @@ def _validate(entries, *, diagnostic, partial):
               type(e["count"]) is int and e["count"] == count, "Out of order or incomplete export")
         check(e["session"] == first["session"] and type(e["rounds"]) is int and e["rounds"] == rounds,
               "Mixed comparison sessions or rounds")
-        check(type(e.get("restSeconds", 0)) is int and e.get("restSeconds", 0) == rest,
-              "Mixed rest intervals")
+        check(type(e["restSeconds"]) is int and e["restSeconds"] == rest, "Mixed rest intervals")
         check(isinstance(e["record"], dict), "Malformed record")
         rows.append(e["record"])
 
@@ -140,9 +140,9 @@ def _validate(entries, *, diagnostic, partial):
             verify_turns.verify(row, prompt_batch=batch)
             if phase != "warmup":
                 turns[phase].append(row)
-        if profile.startswith("Rill "):
-            stats = row["rill"]
-            tag = verify_phone.LAB_RILL[profile][0]
+        if profile.startswith("iEXL3 "):
+            stats = row["iexl3"]
+            tag = verify_phone.LAB_IEXL3[profile][0]
             check(stats.get("nativeHeadBits", 0) == (4 if tag in ("2.65", "K2") else 0) and
                   stats["promptBatch"] == batch, "Unexpected head or batch")
             check(stats["preparedBytes"] >= stats["mappedBytes"] > 0 and
@@ -165,7 +165,7 @@ def _validate(entries, *, diagnostic, partial):
               "Mixed TensorFold prediction formats")
     if partial:
         modes = sum(phase == "warmup" for phase, *_ in expected)
-        check(len(rows) >= modes and any(p.startswith("Rill ") for p in profiles) and
+        check(len(rows) >= modes and any(p.startswith("iEXL3 ") for p in profiles) and
               any(p.startswith("TensorFold ") for p in profiles), "Need all warm-ups and both engines")
         observed = turns["chat"]
         width = modes * len(TASKS["chat"])
@@ -200,15 +200,7 @@ def _validate(entries, *, diagnostic, partial):
     return result
 
 
-def fields(pairs):
-    record = dict(pairs)
-    check(len(record) == len(pairs), "Duplicate JSON field")
-    return record
-
-
-def check_transfer(path, result, entries, *, rill_only=False):
-
-    from verify_phone import CATALOG, NV
+def check_transfer(path, result, entries, *, iexl3_only=False):
     with path.open("rb") as file:
         raw = file.read(65536)
     check(len(raw) < 65536 and hashlib.sha256(raw).hexdigest() == result["transfer_hash"],
@@ -225,12 +217,12 @@ def check_transfer(path, result, entries, *, rill_only=False):
 
     table = "ngram_embedding.safetensors"
     expected = {}
-    if not rill_only or "reference.bf16" in parts:
+    if not iexl3_only or "reference.bf16" in parts:
         expected["reference.bf16"] = (400 * 248320 * 2, verify_phone.TRACE["referenceHash"])
-    rows = entries if rill_only else [e["record"] for e in entries]
-    profiles = {r["profile"] for r in rows} if rill_only else set(result["profiles"])
+    rows = entries if iexl3_only else [e["record"] for e in entries]
+    profiles = {r["profile"] for r in rows} if iexl3_only else set(result["profiles"])
     drafted = {r["profile"] for r in rows if r.get("prediction")}
-    for label, (tag, _) in verify_phone.LAB_RILL.items():
+    for label, (tag, _) in verify_phone.LAB_IEXL3.items():
         prefix = "exl"+tag+"/"
         if label not in profiles and prefix+"config.json" not in parts:
             continue
@@ -241,8 +233,8 @@ def check_transfer(path, result, entries, *, rill_only=False):
         item = model["predictor"]
         if label in drafted or prefix+item["name"] in parts:
             expected[prefix+item["name"]] = (item["size"], item["sha256"])
-    if rill_only:
-        check(profiles <= verify_phone.LAB_RILL.keys() and parts == expected, "Unexpected Rill transfer")
+    if iexl3_only:
+        check(profiles <= verify_phone.LAB_IEXL3.keys() and parts == expected, "Unexpected iEXL3 transfer")
         return
     for item in NV["files"]:
         expected["nv/"+item["name"]] = (item["size"], item["sha256"])
@@ -286,20 +278,13 @@ def main():
     mode.add_argument("--inspect-replies", action="store_true",
                       help="Check an unfinished reply schedule and list observations without ranking")
     mode.add_argument("--html", type=Path, help="Write a new offline comparison after all phone checks pass")
-    mode.add_argument("--check-html", type=Path, help="Recompute and check an existing offline report")
     parser.add_argument("--manifest", type=Path, help="Check transfer.json and pins without reading the weights")
     args = parser.parse_args()
     entries, checksum = read_export(args.export)
     result = inspect_replies(entries) if args.inspect_replies else verify(entries, args.diagnostic)
     if args.manifest:
         check_transfer(args.manifest, result, entries)
-    if args.check_html:
-        import duo_report
-        check(args.check_html.read_bytes() == duo_report.render(result, entries, checksum).encode("utf-8"),
-              "Offline report differs from the verified export")
-        print("Verified", args.check_html)
-    elif args.html:
-        import duo_report
+    if args.html:
         duo_report.publish(args.html, duo_report.render(result, entries, checksum))
         print("Verified", args.html)
     else:

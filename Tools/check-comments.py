@@ -4,6 +4,7 @@ import ast
 import io
 import os
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import sys
 import tokenize
@@ -13,6 +14,7 @@ YAML_EXTENSIONS = {".yaml", ".yml"}
 C_RAW_PREFIXES = {"R", "u8R", "uR", "UR", "LR"}
 C_CHAR_PREFIXES = {"u8", "u", "U", "L"}
 SHELL_WORD_BREAKS = set(" \t\r\n;&|()<>`")
+HEREDOC = re.compile(r"""(?<!<)<<(-?)[ \t]*(?!#)((?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s;&|<>()'"\\])+)""")
 
 
 def line_number(text: str, index: int) -> int:
@@ -176,18 +178,7 @@ def check_c_family(text: str) -> list[tuple[int, str]]:
                     end = text.find(closing, j + 1)
                     i = n if end == -1 else end + len(closing)
                     continue
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    if i + 2 < n and text[i + 1 : i + 3] == "\r\n":
-                        i += 3
-                    else:
-                        i = min(n, i + 2)
-                elif text[i] in ('"', "\n"):
-                    i += 1
-                    break
-                else:
-                    i += 1
+            i = skip_quoted(text, i + 1, '"', True, True)
             continue
 
         if text[i] == "'":
@@ -195,15 +186,7 @@ def check_c_family(text: str) -> list[tuple[int, str]]:
             if prefix and prefix not in C_CHAR_PREFIXES:
                 i += 1
                 continue
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    i = min(n, i + 2)
-                elif text[i] in ("'", "\n"):
-                    i += 1
-                    break
-                else:
-                    i += 1
+            i = skip_quoted(text, i + 1, "'", True, True)
             continue
 
         i += 1
@@ -234,13 +217,13 @@ def check_python(text: str, label: str) -> list[tuple[int, str]]:
     return sorted(set(issues))
 
 
-def skip_single_quoted(text: str, start: int, allow_escapes: bool) -> int:
+def skip_quoted(text: str, start: int, quote: str, allow_escapes: bool, single_line: bool = False) -> int:
     i = start
     n = len(text)
     while i < n:
         if allow_escapes and text[i] == "\\":
-            i = min(n, i + 2)
-        elif text[i] == "'":
+            i = min(n, i + (3 if single_line and text.startswith("\r\n", i + 1) else 2))
+        elif text[i] == quote or single_line and text[i] == "\n":
             return i + 1
         else:
             i += 1
@@ -256,6 +239,7 @@ def check_shell(text: str) -> list[tuple[int, str]]:
         i = n if end == -1 else end + 1
 
     stack: list[tuple] = []
+    heredocs: list[re.Pattern] = []
     while i < n:
         mode = stack[-1][0] if stack else "top"
 
@@ -279,9 +263,9 @@ def check_shell(text: str) -> list[tuple[int, str]]:
             if text[i] == "\\":
                 i = min(n, i + 2)
             elif text[i] == "'":
-                i = skip_single_quoted(text, i + 1, False)
+                i = skip_quoted(text, i + 1, "'", False)
             elif text.startswith("$'", i):
-                i = skip_single_quoted(text, i + 2, True)
+                i = skip_quoted(text, i + 2, "'", True)
             elif text[i] == '"':
                 stack.append(("dq",))
                 i += 1
@@ -305,10 +289,10 @@ def check_shell(text: str) -> list[tuple[int, str]]:
             i = min(n, i + 2)
             continue
         if text[i] == "'":
-            i = skip_single_quoted(text, i + 1, False)
+            i = skip_quoted(text, i + 1, "'", False)
             continue
         if text.startswith("$'", i):
-            i = skip_single_quoted(text, i + 2, True)
+            i = skip_quoted(text, i + 2, "'", True)
             continue
         if text.startswith('$"', i):
             stack.append(("dq",))
@@ -346,8 +330,19 @@ def check_shell(text: str) -> list[tuple[int, str]]:
         if text[i] == "#" and (i == 0 or text[i - 1] in SHELL_WORD_BREAKS):
             issues.append((line_number(text, i), "comment"))
             end = text.find("\n", i + 1)
-            i = n if end == -1 else end + 1
+            i = n if end == -1 else end
             continue
+
+        if match := HEREDOC.match(text, i):
+            word = re.escape(re.sub(r"""[\\'"]""", "", match[2]))
+            heredocs.append(re.compile("^" + "\t*" * bool(match[1]) + word + "\r?$", re.MULTILINE))
+            i = match.end()
+            continue
+        if text[i] == "\n":
+            for terminator in heredocs:
+                if match := terminator.search(text, i):
+                    i = match.end()
+            heredocs.clear()
 
         i += 1
     return issues
@@ -371,15 +366,7 @@ def check_yaml(text: str) -> list[tuple[int, str]]:
             continue
 
         if text[i] == '"' and (i == 0 or text[i - 1] in " \t\r\n[{,:-?="):
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    i = min(n, i + 2)
-                elif text[i] == '"':
-                    i += 1
-                    break
-                else:
-                    i += 1
+            i = skip_quoted(text, i + 1, '"', True)
             continue
 
         if text[i] == "#" and (i == 0 or text[i - 1] in " \t\r\n"):
@@ -429,7 +416,7 @@ def git_root() -> Path:
 
 def tracked_paths(root: Path, staged: bool) -> list[str]:
     cmd = (
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM", "-z"]
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]
         if staged
         else ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     )

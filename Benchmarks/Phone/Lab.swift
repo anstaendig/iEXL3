@@ -99,13 +99,13 @@ private struct LabView: View {
                         }
                         if checking {
                             Button("Stop checking", role: .cancel) { task?.cancel() }
-                        } else if window == nil {
-                            Button("Stop after this trial") { finishCurrent = true }.disabled(finishCurrent)
-                        } else {
+                        } else if window != nil {
                             Button(finishCurrent ? "Pausing…" : sharedBlock ? "Pause after these four replies" : "Pause after this trial") {
                                 finishCurrent = true
                             }.disabled(finishCurrent)
                             Button("Pause now", role: .cancel) { pause() }
+                        } else if !selection.isEmpty {
+                            Button("Stop after this trial") { finishCurrent = true }.disabled(finishCurrent)
                         }
                     }
                 }
@@ -288,6 +288,7 @@ private struct LabView: View {
             report["perStageCounters"] = gpu.supportsCounterSampling(.atStageBoundary)
             report["perDispatchCounters"] = gpu.supportsCounterSampling(.atDispatchBoundary)
             report["counterSets"] = gpu.counterSets?.map(\.name).sorted() ?? []
+            #if !targetEnvironment(simulator)
             if #available(iOS 26, *) {
                 report["metal4"] = gpu.supportsFamily(.metal4)
                 report["compilationTasks"] = gpu.maximumConcurrentCompilationTaskCount
@@ -295,9 +296,9 @@ private struct LabView: View {
             if #available(iOS 26.4, *) {
                 report["placementSparse"] = gpu.supportsPlacementSparse
             }
+            #endif
             if kernels {
                 let (tested, build) = try await Self.checkKernels()
-                try Task.checkCancellation()
                 report["simulator"] = Trial.simulated
                 report["kernelChecks"] = tested
                 report["build"] = try JSONSerialization.jsonObject(with: build)
@@ -335,7 +336,7 @@ private struct LabView: View {
                 return
             }
             let kernels = requested == "kernels"
-            scanStatus = kernels ? "Checking GPU kernels…" : "Reading hardware…"
+            progress = kernels ? "Checking GPU kernels…" : "Reading hardware…"
             task = Task {
                 defer { task = nil }
                 await saveHardware(gpu, id: id, kernels: kernels, monitor: monitor)

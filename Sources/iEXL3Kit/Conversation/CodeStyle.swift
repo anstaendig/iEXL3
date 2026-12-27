@@ -22,7 +22,6 @@ public enum CodeStyle {
         }
 
         var slashComments: Bool { self == .swift || self == .c || self == .js }
-        var hashComments: Bool { self == .python || self == .shell }
     }
 
     private static let common: Set<Substring> = Set("""
@@ -43,6 +42,12 @@ public enum CodeStyle {
     private static let shell: Set<Substring> = ["case","do","done","elif","else","esac","export","fi",
                                                "for","function","if","in","local","return","then","while"]
 
+    private static func startsWord(_ index: String.Index, in source: String) -> Bool {
+        guard index > source.startIndex else { return true }
+        let previous = source[source.index(before: index)]
+        return previous.isWhitespace || ";&|()<>".contains(previous)
+    }
+
     public static func spans(_ source: String, language: String) -> [Span] {
         let plain = [Span(text: source[...], tone: .plain)]
         guard source.utf8.count <= 32_768, let family = Family(language) else { return plain }
@@ -50,8 +55,8 @@ public enum CodeStyle {
         while let first = tail.first {
             let begin = tail.startIndex
             let tone: Tone
-            if (family.slashComments && tail.hasPrefix("//")) || (family.hashComments && first == "#")
-                || (family == .sql && tail.hasPrefix("--")) {
+            if (family.slashComments && tail.hasPrefix("//")) || (family == .python && first == "#")
+                || (family == .shell && first == "#" && startsWord(begin, in: source)) || (family == .sql && tail.hasPrefix("--")) {
                 while let c = tail.first, !c.isNewline { tail.removeFirst() }
                 tone = .comment
             } else if (family.slashComments || family == .sql) && tail.hasPrefix("/*") {

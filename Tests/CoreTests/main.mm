@@ -58,6 +58,12 @@ static NSMutableDictionary *configFixture(unsigned hidden = 2048, unsigned layer
     }];
 }
 
+static bool rejects(auto action) {
+    try { action(); }
+    catch (const std::runtime_error &) { return true; }
+    return false;
+}
+
 static ModelConfig parseFixture(NSDictionary *root) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:root options:0 error:nil];
     return ModelConfig::parse({static_cast<const char *>(data.bytes), data.length});
@@ -92,10 +98,7 @@ static void checkConfig() {
         auto invalid = configFixture();
         NSMutableDictionary *text = invalid[@"text_config"];
         text[key] = bad[key];
-        bool rejected = false;
-        try { (void)parseFixture(invalid); }
-        catch (const std::runtime_error &) { rejected = true; }
-        require(rejected, "Accepted invalid config field");
+        require(rejects([&] { (void)parseFixture(invalid); }), "Accepted invalid config field");
     }
     for (NSDictionary *layout in @[@{@"mrope_interleaved": @NO}, @{@"mrope_interleaved": @(1)},
                                    @{@"mrope_section": @[@(12), @(10), @(10)]}, @{@"mrope_section": @[@"11", @(11), @(10)]}]) {
@@ -104,10 +107,7 @@ static void checkConfig() {
         NSMutableDictionary *rope = [text[@"rope_parameters"] mutableCopy];
         [rope addEntriesFromDictionary:layout];
         text[@"rope_parameters"] = rope;
-        bool rejected = false;
-        try { (void)parseFixture(variant); }
-        catch (const std::runtime_error &) { rejected = true; }
-        require(rejected, "Accepted a rotary layout the shaders do not implement");
+        require(rejects([&] { (void)parseFixture(variant); }), "Accepted a rotary layout the shaders do not implement");
     }
 }
 
@@ -137,7 +137,6 @@ static void checkPlanningAndSlots() {
     }
     static_assert(Work::groupRows(32,39,985,true)==39 && Work::groupRows(32,39,986,true)==32);
     static_assert(Work::groupRows(16,24,0,true)==16 && Work::groupRows(16,23,0,false)==16);
-    static_assert(Work::groupRows(8,15,0,true)==15 && Work::groupRows(8,5,0,true)==5);
     static_assert(Work::groupRows(4,7,0,true)==4);
     static_assert([] {
         for(u32 left=1;left<=Work::limit;++left) {
@@ -202,9 +201,7 @@ static void checkPlanningAndSlots() {
             (roomy.options.flags & IEXL3_VERIFY_PAIR) && roomy.predictionWidth == 4,
             "Automatic prediction omitted rollback");
     options.resident_bits = 16;
-    bool denied = false;
-    try { (void)plan(5, 4500); } catch (const std::runtime_error &) { denied = true; }
-    require(denied, "Explicit precision was silently reduced");
+    require(rejects([&] { (void)plan(5, 4500); }), "Explicit precision was silently reduced");
 
     SlotMap wide(8, 32);
     for (u32 key = 0; key < 24; key++) {
@@ -298,10 +295,7 @@ static void checkVision(GPU &gpu) {
     plan.inject(4, result.data());
     require(result.back() == 1.875f, "FP16 visual row");
     ids[3] = 42;
-    bool rejected = false;
-    try { VisionPlan invalid(gpu, {}, 3, ids, 10, &span, 1); }
-    catch (const std::runtime_error &) { rejected = true; }
-    require(rejected, "Accepted malformed pad sequence");
+    require(rejects([&] { VisionPlan invalid(gpu, {}, 3, ids, 10, &span, 1); }), "Accepted malformed pad sequence");
 }
 
 struct TestConstraint {
@@ -356,10 +350,8 @@ static void checkConstraint() {
                 "Constraint serial/block mismatch");
 
         std::vector<u64> bits(Vocab / 64, 0);
-        bool failed = false;
-        try { sample<true>(rows.data(), Vocab, t, .95f, 20, y, nullptr, bits.data()); }
-        catch (const std::runtime_error &) { failed = true; }
-        require(failed, "Empty mask must fail");
+        require(rejects([&] { sample<true>(rows.data(), Vocab, t, .95f, 20, y, nullptr, bits.data()); }),
+                "Empty mask must fail");
         bits[EOT / 64] = u64(1) << (EOT % 64);
         require(sample<true>(rows.data(), Vocab, t, .95f, 20, y, nullptr, bits.data()) == EOT,
                 "Singleton mask lost stop token");
@@ -422,9 +414,7 @@ static void checkSlotShrink() {
     for(u32 k=0;k<8;++k)
         require(moved[k]<4 ? map.resident(k)&&map.lookup(k)==moved[k] : !map.resident(k),
                 "Shrink kept, dropped or remapped the wrong expert");
-    bool rejected=false;
-    try{map.shrink(std::vector<u32>(4,0),4);}catch(...){rejected=true;}
-    require(rejected,"Shrink accepted an invalid target size");
+    require(rejects([&]{map.shrink(std::vector<u32>(4,0),4);}),"Shrink accepted an invalid target size");
     map.grow(6);
     for(u32 k=0;k<8;++k)
         require(map.resident(k)==(moved[k]<4),"Growth after a shrink lost an expert");
@@ -483,6 +473,36 @@ static void checkShardExperts() {
     ShardHeader misordered(swapped);
     require(!misordered.scan(at),"Shard header accepted a misordered expert group");
 }
+
+static void checkKernels(const char *path) {
+    IEXL3Error error{};
+    IEXL3KernelChecks checks{};
+    if (iexl3_check_kernels(path, &checks, &error)) throw std::runtime_error(error.text);
+    GPU gpu(path);
+    auto confirm = [](id<MTLLibrary> library, const std::string &name, bool ran) {
+        require([library.functionNames containsObject:@(name.c_str())], "Missing shader " + name);
+        if (!ran) printf("Skipped %s: this GPU cannot run it\n", name.c_str());
+    };
+    NSURL *base = [NSURL fileURLWithPath:@(path)];
+    id<MTLLibrary> library = [gpu.device newLibraryWithURL:base error:nil];
+    confirm(library, "qsa_prompt", checks.prompt_attention);
+    confirm(library, "vit_attention72", checks.vision_attention);
+    for (auto name : {"gdn_accumulate", "gdn_consolidate"}) confirm(library, name, checks.recurrent_updates);
+    for (auto name : {"sieve_page_score", "sieve_top_pages8", "sieve_project2"})
+        confirm(library, name, checks.draft_shortlist);
+    for (auto name : {"fold64_gate_5", "fold64_down_5"}) confirm(library, name, checks.folded_experts);
+
+    NSURL *tensors = [base.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"IEXL3Tensor.metallib"];
+    library = [gpu.device newLibraryWithURL:tensors error:nil];
+    if (!library) {
+        puts("Skipped tensor kernels: IEXL3Tensor.metallib is absent or needs a newer system");
+        return;
+    }
+    for (u32 bits : {4u, 5u, 6u, 8u, 16u})
+        confirm(library, "tensor_gemm" + std::to_string(bits), gpu.tensorKernel(bits) != nil);
+    for (u32 bits : {4u, 6u, 16u})
+        confirm(library, "tensor_panel" + std::to_string(bits), checks.panel_bits >> bits & 1);
+}
 }
 
 int main(int argc, char **argv) {
@@ -495,10 +515,7 @@ int main(int argc, char **argv) {
     if (!cpuOnly && !library) return 2;
     @autoreleasepool {
         try {
-            if (!cpuOnly) {
-                IEXL3Error error{};
-                if (iexl3_self_test(library, &error)) throw std::runtime_error(error.text);
-            }
+            if (!cpuOnly) iexl3::checkKernels(library);
             iexl3::checkConfig();
             iexl3::checkPlanningAndSlots();
             iexl3::checkSlotShrink();

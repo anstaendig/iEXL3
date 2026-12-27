@@ -33,7 +33,7 @@ while [[ -e "$out" || -L "$out" ]]; do
 done
 cd "$(dirname "$0")"
 if ! /usr/bin/xcrun python3 -EBsu verify_duo.py "$input" --html "$out"; then
-    echo "No comparison created. See docs/phone-lab.md for the required schedule." >&2
+    echo "No comparison created. See docs/benchmarks.md for the required schedule." >&2
     exit 1
 fi
 /usr/bin/open "$out"

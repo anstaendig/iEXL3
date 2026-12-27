@@ -2,7 +2,6 @@ from html import escape
 from pathlib import Path
 from statistics import median
 from string import Template
-import math
 
 from verify_phone import check
 
@@ -34,17 +33,17 @@ def table(headers, rows, caption):
             f'<table><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
 
 
+def bar(value, high, digits, runs=()):
+    points = "".join(f'<i style="left:{100*x/high:.4f}%" title="Round {i} · {x:.2f}"></i>'
+                     for i, x in enumerate(runs, 1))
+    return (f'<span class="track" aria-hidden="true"><em style="width:{100*max(0,value)/high:.4f}%"></em>'
+            f'{points}</span><b>{value:.{digits}f}</b>')
+
+
 def chart(result):
     rates, scores = result["decode_tps"], result["scores"]
     fastest = max(max(run) for run in rates.values())
     highest = max(max(0, score["mean_kl"]) for score in scores.values()) or 1
-
-    def bar(value, high, digits, runs=()):
-        check(math.isfinite(value) and math.isfinite(high), "Invalid chart value")
-        points = "".join(f'<i style="left:{100*x/high:.4f}%" title="Round {i} · {x:.2f}"></i>'
-                         for i, x in enumerate(runs, 1))
-        return (f'<span class="track" aria-hidden="true"><em style="width:{100*max(0,value)/high:.4f}%"></em>'
-                f'{points}</span><b>{value:.{digits}f}</b>')
 
     return "".join(f'<div class="plot {family(k)}"><span>{title(k)}</span>'
                    + bar(s["median_tps"], fastest, 2, rates[k]) + bar(s["mean_kl"], highest, 5)
@@ -59,7 +58,6 @@ def pairs(result):
         leave_out = [median(first[:i]+first[i+1:])/median(second[:i]+second[i+1:])
                      for i in range(result["rounds"])]
         ratio, delta = item["speed_ratio"], item["kl_delta"]
-        check(all(map(math.isfinite, [ratio, delta, *leave_out])), "Invalid comparison ratio")
         cells = [b.removeprefix("TensorFold "), "Yes" if item["faster_and_lower_kl"] else "No",
                  f"{ratio:.3f}×", f"{delta:+.5f}", f'{item["rounds_faster"]}/{len(first)}',
                  f"{min(leave_out):.3f}–{max(leave_out):.3f}×"]
@@ -88,7 +86,6 @@ def conversations(result):
         for profile, scores in group.items():
             pooled = scores["median_tokens_s"]
             speeds = [scores["prompts"][key]["median_tokens_s"] for key in keys]
-            check(all(map(math.isfinite, [pooled, *speeds])), "Invalid prompt rates")
             rows.append((profile, [f"{value:.2f}" for value in (pooled, *speeds)]))
         grid = table(["Profile", "Pooled", *headers], rows, name)
         if phase == "chat" and prediction:
@@ -104,15 +101,10 @@ def conversations(result):
 def reply_chart(result):
     rows = result["chat"]
     maximum = max(max(row["rounds"]) for row in rows.values())
-    check(math.isfinite(maximum) and maximum > 0, "Invalid reply rates")
     plots = []
     for key, row in rows.items():
-        rate = row["median_tokens_s"]
-        points = "".join(f'<i style="left:{100*x/maximum:.4f}%" title="Round {i} · {x:.2f}"></i>'
-                         for i, x in enumerate(row["rounds"], 1))
         plots.append(f'<div class="plot {family(key)}" style="grid-template-columns:37% 1fr 54px">'
-                     f'<span>{title(key)}</span><span class="track" aria-hidden="true">'
-                     f'<em style="width:{100*rate/maximum:.4f}%"></em>{points}</span><b>{rate:.2f}</b></div>')
+                     f'<span>{title(key)}</span>{bar(row["median_tokens_s"], maximum, 2, row["rounds"])}</div>')
     rates = table(["Profile"]+[f"Round {i+1}" for i in range(result["rounds"])],
                   [(k, [f"{value:.2f}" for value in v["rounds"]]) for k, v in rows.items()], "Generation rates")
     return ('<section><h2>Reply speed · tokens per second</h2>'

@@ -38,16 +38,17 @@ case "$choice" in
     q|Q) exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
-reference="Ready for iPhone/reference.bf16"
-if [[ ! -f "$reference" ]]; then reference=.research/matched/hf-bf16.bf16; fi
+for reference in "Ready for iPhone/reference.bf16" .research/reference.bf16 .research/matched/hf-bf16.bf16; do
+    if [[ -f "$reference" ]]; then break; fi
+done
 if [[ ! -f "$reference" || ! -d .research/models/nv || ! -d .research/models/mtp4 ]]; then
-    echo "Prepare the comparison models, TensorFold predictor and BF16 reference as described in docs/phone-lab.md." >&2
+    echo "Prepare the comparison models, TensorFold predictor and BF16 reference as described in docs/benchmarks.md." >&2
     exit 1
 fi
 if [[ "$operation" == --install ]]; then
     export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
     if ! command -v xcodegen >/dev/null; then
-        echo "iEXL3 Lab needs XcodeGen. See docs/phone-lab.md." >&2
+        echo "iEXL3 Lab needs XcodeGen. See docs/benchmarks.md." >&2
         exit 1
     fi
     zig="$PWD/.research/zig-aarch64-macos-0.17.0/zig"

@@ -21,7 +21,7 @@ git config core.hooksPath .githooks
 
 Every pull request must pass two required checks before merge:
 
-1. **`verify` (GitHub Actions `macos-15`):** Runs automatically on every PR — zero-comment check, Metal shader compilation, C++ `-Werror` + CPU `CoreTests`, Swift release build and tests, and offline benchmark archive verification.
+1. **`verify` (GitHub Actions `macos-26`):** Runs automatically on every PR — zero-comment check, Metal shader compilation, C++ `-Werror` + CPU `CoreTests`, Swift release build and tests, and offline benchmark archive verification.
 2. **`gpu-verify` (Apple Silicon Metal verification):** Run the full suite locally on Apple Silicon before opening your PR:
 
 ```sh

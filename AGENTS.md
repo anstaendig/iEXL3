@@ -14,9 +14,11 @@ Dependencies flow strictly bottom-up; never invert layer imports:
    - Owns `ModelConfig`, `Planning`, safetensors/NG4 `Checkpoint`, clean-mmap `Resident` & `Draft`, 17-bank `Pager` + forecasting, streaming Metal ViT `VisionEncoder` (`Shaders/Vision.metal`, 0 retained RAM), 3D mRoPE `Vision`, `Constraint` masking, and `SelfTest`.
 3. **`Sources/iEXL3Kit/` (Swift 6 SDK, depends only on `iEXL3Core` + Apple system frameworks):**
    - Feature folders: `Engine/`, `Tools/`, `Structured/`, `Models/`, `Conversation/`, `Benchmark/`, plus `Resources/{Models,Imports,Benchmark}.json`.
-4. **`Sources/iEXL3CLI/` (Swift 6 executable `iexl3`, depends on `iEXL3Kit`):**
-   - CLI (`--self-test`, `--plan`, `--image`, one-shot/multi-turn chat) and `Network.framework` OpenAI server (`--serve`).
-5. **`Benchmarks/`, `Tools/` & `Tests/`:**
+4. **`Sources/iEXL3Server/` (Swift 6 library, depends only on `iEXL3Kit` + Apple system frameworks):**
+   - `Network.framework` OpenAI server behind `iexl3 --serve`.
+5. **`Sources/iEXL3CLI/` (Swift 6 executable `iexl3`, depends on `iEXL3Server`, `iEXL3Kit` and `iEXL3Core`):**
+   - CLI (`--self-test`, `--plan`, `--image`, `--serve`, one-shot/multi-turn chat) and the `--bench-generate` command used by `Benchmarks/parity.py`.
+6. **`Benchmarks/`, `Tools/` & `Tests/`:**
    - `Benchmarks/`: physical iPhone A20 Pro comparison app (`Phone/`, `Lab.yml`, `iEXL3Lab.xcodeproj`, `duo_run.py`, `duo_report.py`, `verify_duo.py`, `verify_turns.py`, `verify_phone.py`), host parity gate (`parity.py`), and verified A20 Pro result archives (`results/`). Keep historical one-off codec probes out of the repo.
    - `Tools/`: `verify.sh`, `verify-pr.sh`, `check-comments.py`, `metal.sh`, `core-test.sh`, `build-lab.sh`, `build-lab-libs.sh`, `prepare-lab.py`, `checkpoints.py`, `catalog.py`, `pack-ng4.cpp` (standalone fallback for `RillApp` installer; Mac CLI uses `iexl3 --pack-ng4`), `prepare-phone.py`, `install_phone.py`, `verify-bundle.sh`.
    - `Tests/`: `CoreTests/main.mm`, `iEXL3KitTests/` (smoke suite + `Fixtures/tokenizer-vectors.json`), `iEXL3CLITests/ServerTests.swift`.
@@ -80,4 +82,4 @@ swift test -c release
 .build/release/iexl3 --self-test
 ```
 
-See [`docs/engine.md`](docs/engine.md) for deep runtime internals, [`docs/benchmarks.md`](docs/benchmarks.md) for verified Duo/Mac results and benchmark reproduction commands, and [`docs/reference.md`](docs/reference.md) for model profiles, CLI environment variables, OpenAI server wire rules, and Swift/C API details.
+See [`docs/engine.md`](docs/engine.md) for deep runtime internals, [`docs/benchmarks.md`](docs/benchmarks.md) for verified Duo results and benchmark reproduction commands, and [`docs/reference.md`](docs/reference.md) for model profiles, CLI environment variables, OpenAI server wire rules, and Swift/C API details.

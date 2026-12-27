@@ -12,9 +12,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Memory warnings on A20 Pro:** The cache above `4096 MiB` now depends on free memory across the whole phone. iEXL3 keeps it at a memory warning while the phone has room and otherwise returns only that part. In ten matched conversations on the physical iPhone Duo this took 5.2% less time than a fixed `4096 MiB` cache, faster in all ten. `Telemetry.returnedCaches` counts each return.
 - **Input reads during replies:** The lexical rows of the last token in each pass load while the first layer runs, on four threads. Four matched conversations on the physical iPhone Duo all finished sooner. Replies took 1.8% less time after the first token, with identical tokens.
 - **Memory between messages on A20 Pro:** iEXL3 keeps the weights and expert cache resident until the reply ends and requests them again for each prompt. A cache growth held back by low memory is retried after 2 s instead of 30.
+- **iEXL3 Lab:** The verifiers print archived results under the `iEXL3` names.
 
 ### Added
 - **`Session.prepareReply()`:** Brings the model’s memory back while the user types, so the next prompt does not wait for iOS to unpack it. In twelve matched four-reply conversations on the physical iPhone Duo, all twelve finished sooner with identical tokens. They took 8.6% less time with 20-second pauses and 24.9% less with 60-second pauses. The request ends by itself after 10 s without a Send. `SessionPreparation` makes the same request once the model has loaded.
+
+### Fixed
+- **Model downloads:** Installs report progress inside each 128 MiB segment, and a reply larger than the requested segment is stopped at once.
+- **Answers:** A line such as ```` ```ls -la``` ```` no longer opens a code block that swallows the rest of the answer. Shell highlighting treats `#` as a comment only at the start of a word.
+- **iEXL3 Lab:** Standalone phone runs no longer crash after collection, the verifiers accept exports from the current app, Compact Plus transfers work again, and the app compiles for the iOS Simulator.
+- **Checks:** The core tests fail when a shader they need is missing. The parity gate tries further seeds when a run never exercises rollback. The comment check covers renamed files and shell heredocs.
 
 ## [0.0.2] - 2026-12-21
 

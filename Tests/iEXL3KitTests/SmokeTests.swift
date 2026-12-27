@@ -706,6 +706,59 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(tones, [.plain, .keyword, .literal, .comment, .number])
     }
 
+    func testInlineCodeFence() {
+        let markdown = "Run\n```ls -la```\n# Next\n~~~a`b\nx\n~~~\n"
+        var stream = AnswerStream()
+        for ch in markdown {
+            stream.append(String(ch))
+            XCTAssertEqual(stream.blocks, AnswerBlock.parse(stream.text))
+        }
+        XCTAssertEqual(stream.blocks, [.paragraph("Run\n```ls -la```"), .heading(1, "Next"), .code("a`b", "x")])
+    }
+
+    func testHashComments() {
+        func comments(_ source: String, _ language: String) -> [String] {
+            CodeStyle.spans(source, language: language).filter { $0.tone == .comment }.map { String($0.text) }
+        }
+        let shell = "#!/bin/sh\n[ $# -gt ${#name} ] && echo ${path##*/} a#b # one\ntrue;#two\n"
+        XCTAssertEqual(comments(shell, "bash"), ["#!/bin/sh", "# one", "#two"])
+        XCTAssertEqual(comments("x = 1#one\n", "python"), ["#one"])
+    }
+
+    private final class SegmentServer: URLProtocol, @unchecked Sendable {
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "segment.invalid" }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let reply = HTTPURLResponse(url: request.url!, statusCode: 206, httpVersion: "HTTP/1.1",
+                                        headerFields: ["Content-Range": "bytes 0-4095/8192"])!
+            client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
+            let exact = request.url!.path == "/exact"
+            client?.urlProtocol(self, didLoad: Data(count: exact ? 4096 : 4097))
+            if exact { client?.urlProtocolDidFinishLoading(self) }
+        }
+    }
+
+    func testDownloadProgress() async throws {
+        URLProtocol.registerClass(SegmentServer.self)
+        defer { URLProtocol.unregisterClass(SegmentServer.self) }
+        let library = ModelLibrary(root: FileManager.default.temporaryDirectory)
+        let reports = OSAllocatedUnfairLock(initialState: [Int64]())
+        func fetch(_ path: String) async throws -> URL {
+            try await library.download(URL(string: "https://segment.invalid/\(path)")!, offset: 0, count: 4096, total: 8192) { bytes in
+                reports.withLock { $0.append(bytes) }
+            }
+        }
+        try FileManager.default.removeItem(at: await fetch("exact"))
+        XCTAssertEqual(Set(reports.withLock { $0 }), [4096])
+        do {
+            _ = try await fetch("oversized")
+            XCTFail()
+        } catch {
+            XCTAssertEqual((error as? IEXL3Failure)?.message, "Unexpected model data. Retry on Wi-Fi.")
+        }
+    }
+
     func testBundledLibraryLookup() throws {
         func makeBundle(_ files: [String]) throws -> (URL, Bundle) {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("iexl3-bundle-\(UUID().uuidString).bundle")

@@ -1,6 +1,11 @@
+from contextlib import redirect_stdout
+import io
 from pathlib import Path
+import importlib
 import json
+import os
 import sys
+import runpy
 import tempfile
 from unittest.mock import patch
 import uuid
@@ -36,10 +41,15 @@ def rejects(fn, rows):
     raise AssertionError("Invalid trial queue accepted")
 
 
-def collect(directory, rows, status):
+def as_lab(rows):
+    return json.loads(json.dumps(rows).replace('"iEXL3 2', '"IEXL3 2'))
+
+
+def collect(directory, rows, status, option=None):
     session = rows[0]["window"]["session"]
     ticket = identifier()
     data = b"".join(json.dumps(r).encode() + b"\n" for r in rows)
+    prefix = "Comparison-" if "record" in rows[0] else "Results-"
 
     def copy(udid, domain, part, length):
         part.write_bytes(data)
@@ -50,8 +60,14 @@ def collect(directory, rows, status):
         return status
 
     with patch.object(duo_run, "progress", progress), patch.object(duo_run, "copy_export", copy), \
-         patch.object(duo_run, "size", lambda _, __, name: len(data) if name.startswith("Results-") else 0), \
-         patch.object(duo_run, "device", side_effect=AssertionError):
+         patch.object(duo_run, "size", lambda _, __, name: len(data) if name.startswith(prefix) else 0), \
+         patch.object(duo_run, "device", side_effect=AssertionError), \
+         patch.object(duo_run, "connect", return_value=("phone", "lab")), \
+         patch.object(sys, "argv", ["duo_run", str(directory), option, session]), \
+         redirect_stdout(io.StringIO()) as output:
+        if option:
+            duo_run.main()
+            return output.getvalue()
         return duo_run.receive(None, None, directory, session, standalone=None, ticket=ticket, minutes=5)
 
 
@@ -77,12 +93,10 @@ for state in ({"passcodeRequired": True}, {"passcodeRequired": False}, ValueErro
 
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory)/"report.json"
-    device_info = dict(memory=1024, maxBuffer=256, cores=6, gpu="GPU")
-    for extra in ({}, dict(hardware=verify_duo.DUO, neuralEngineCores=[16, 16])):
-        record = {**device_info, **extra}
-        length = path.write_text(json.dumps(record))
-        assert duo_run.hardware(path, length) == record
-        rejects(lambda size: duo_run.hardware(path, size), length - 1)
+    record = dict(hardware=verify_duo.DUO, memory=1024, maxBuffer=256, cores=6, gpu="GPU", neuralEngineCores=[16, 16])
+    length = path.write_text(json.dumps(record))
+    assert duo_run.hardware(path, length) == record
+    rejects(lambda size: duo_run.hardware(path, size), length - 1)
     for extra in (dict(hardware="other"), dict(neuralEngineCores=[True]), dict(memory=-1)):
         length = path.write_text(json.dumps({**record, **extra}))
         rejects(lambda size: duo_run.hardware(path, size), length)
@@ -106,6 +120,11 @@ assert launch_status(b"paused 0 0\n") == "Paused"
 assert launch_status(b"paused 3 0\n") == "Paused · window ended"
 assert launch_status(b"cooling 0 0\n") == "Waiting for the Duo to cool down."
 assert launch_status(b"cooling 2 0\n") == "Cooling down · serious"
+comments = runpy.run_path(str(bench.parent / "Tools/check-comments.py"))["check_text"]
+for script, lines in (("cat <<'A' <<-\"B C\" # one\ndon't\n# text\nA\n\t# text\n\tB C\n# seven\n", [1, 7]),
+                      ("x=$(cat <<END\nit's\n# text\nEND\n)\n# six\n", [6]),
+                      ("echo $((1 << 2))\n# two\ncat <<<'word'\n# four\nword\n# six\n", [2, 4, 6])):
+    assert [line for line, _ in comments(script, "script.sh", "shell")] == lines
 rows = queued("duo-a20-reuse-5120.jsonl", 8)
 assert len(verify_turns.reuse(rows)["windows"]) == 2
 six_reuse = [dict(row, profile="iEXL3 2.65 Q6", residentBits=6) for row in rows]
@@ -130,7 +149,8 @@ def startup_rows():
                    tokens=verify_turns.PROMPT_IDS[name]["tokens"], textHash=verify_turns.PROMPT_IDS[name]["text_sha256"],
                    replyHash=str(prompt)*64, window=dict(seed["window"], id=window, session=session, sequence=i, count=27),
                    startup=dict(mode=mode, context=8192, requestedBits=0, requestedCacheMiB=0, width=1 if mode == "serial" else 4,
-                                batch=1024, earlyExperts=0, earlyReadBytes=0, panels=0, compactDrafts=0, residencyRequests=0,
+                                batch=1024, cacheBudgetBytes=4096 << 20, earlyExperts=0, earlyReadBytes=0, panels=0,
+                                compactDrafts=0, residencyRequests=0,
                                 visibleSeconds=seed["firstSeconds"], preparationSeconds=2.0 if mode == "prepared" else 0))
 
 
@@ -155,7 +175,6 @@ for budget in (4096, 4352, 4608, 4480, 4864):
                      startup=dict(t["startup"], cacheBudgetBytes=budget << 20)) for t in startup]
     if budget in (4096, 4352, 4608):
         assert verify_turns.reuse(measured)["cache_mib"] == budget
-        rejects(verify_turns.reuse, measured[:-1] + startup[-1:])
         rejects(verify_turns.reuse, [dict(t, startup=dict(t["startup"], cacheBudgetBytes=(budget << 20) + 1))
                                      for t in measured])
     else:
@@ -219,51 +238,51 @@ for predicted in (False, True):
     turn = next(row for row in chat if row["prediction"] == predicted)
     unit = (10 + int(predicted)) * 2048
     for bound in (512, 4096):
-        assert verify_turns.verify(dict(turn, rill=dict(turn["rill"], boundAttentionBytes=bound * unit)))
+        assert verify_turns.verify(dict(turn, iexl3=dict(turn["iexl3"], boundAttentionBytes=bound * unit)))
     for bound in (0, 512 * unit + 1, 768 * unit, 8192 * unit):
-        rejects(verify_turns.verify, dict(turn, rill=dict(turn["rill"], boundAttentionBytes=bound)))
+        rejects(verify_turns.verify, dict(turn, iexl3=dict(turn["iexl3"], boundAttentionBytes=bound)))
 assert verify_turns.reply_times([verify_turns.verify(timed)])["median_first_text_s"] == end
 clocks = verify_turns.reply_times([dict(units=n, seconds=d, timing=dict(clock, totalSeconds=d+1))
                                   for n, d in ((6, 2), (10, 6), (8, 1))])
 assert clocks["pooled_tokens_s"] == 24/9 and clocks["mean_total_s"] == 4 and clocks["median_total_s"] == 3
-rejects(lambda rows: verify_turns.matched(rows, rill_only=True), [timed]+chat[1:])
+rejects(lambda rows: verify_turns.matched(rows, iexl3_only=True), [timed]+chat[1:])
 for bad in (None, {}, dict(clock, setupSeconds=True), dict(clock, firstTokenSeconds=first-0.1),
             dict(clock, firstTextSeconds=first-0.1), dict(clock, firstTextSeconds=end+1),
             dict(clock, totalSeconds=end+0.1), dict(clock, totalSeconds=float("nan"))):
     rejects(verify_turns.verify, dict(timed, timing=bad))
 replay = queued("duo-a20-cache-2304.jsonl", 3)
-assert "target_trace_sha256" not in verify_turns.matched(replay, rill_only=True)
+assert "target_trace_sha256" not in verify_turns.matched(replay, iexl3_only=True)
 scored = [dict(row, targetTraceHash=row["outputHash"]) for row in replay]
-traces = verify_turns.matched(scored, rill_only=True)["target_trace_sha256"]
+traces = verify_turns.matched(scored, iexl3_only=True)["target_trace_sha256"]
 assert all(traces[row["profile"]][row["name"]] == row["outputHash"] for row in scored)
 for bad in (replay[0], *(dict(scored[0], targetTraceHash=v) for v in (None, 42, "a"*62, "f"*64))):
-    rejects(lambda rows: verify_turns.matched(rows, rill_only=True), [bad]+scored[1:])
+    rejects(lambda rows: verify_turns.matched(rows, iexl3_only=True), [bad]+scored[1:])
 rejects(verify_turns.verify, dict(timed, targetTraceHash="a"*64))
 tasks = json.loads((bench/"Phone"/"Workloads.json").read_bytes())
 languages = []
 for name in verify_turns.LANGUAGES:
     item = tasks[name]
     row = {**chat[0], "task": "languages", "name": name, "tokens": item["tokens"], "tokenHash": item["token_sha256"],
-           "textHash": item["text_sha256"], "rill": chat[0]["rill"].copy()}
+           "textHash": item["text_sha256"], "iexl3": chat[0]["iexl3"].copy()}
     delta = item["tokens"]-chat[0]["tokens"]
     row.pop("window")
-    row["rill"]["position"] += delta
-    row["rill"]["cacheHits"] += delta*40*8
+    row["iexl3"]["position"] += delta
+    row["iexl3"]["cacheHits"] += delta*40*8
     languages.append(row)
-assert len(verify_turns.matched(languages, 1, rill_only=True)["summary"]) == 1
+assert len(verify_turns.matched(languages, 1, iexl3_only=True)["summary"]) == 1
 for bad in (languages[:-1], languages[::-1], languages[:-1]+[languages[0]], [dict(languages[0],task="chat")]+languages[1:]):
-    rejects(lambda rows: verify_turns.matched(rows, 1, rill_only=True), bad)
-assert not verify_turns.matched(chat, rill_only=True)["cold_weight_trials"]
+    rejects(lambda rows: verify_turns.matched(rows, 1, iexl3_only=True), bad)
+assert not verify_turns.matched(chat, iexl3_only=True)["cold_weight_trials"]
 assert chat[1]["prediction"]
-forecast = chat[1]["rill"]
+forecast = chat[1]["iexl3"]
 forecast["compactDrafts"] = forecast["proposedTokens"]
 rejects(verify_turns.verify, chat[1])
 forecast["residencyRequests"] = 1
 verify_turns.verify(chat[1])
-six = dict(chat[1], profile="iEXL3 2.65 Q6", rill=dict(forecast, residentBits=6))
+six = dict(chat[1], profile="iEXL3 2.65 Q6", iexl3=dict(forecast, residentBits=6))
 verify_turns.verify(six)
-rejects(verify_turns.verify, dict(six, rill=dict(six["rill"], residentBits=4)))
-rejects(verify_turns.verify, dict(six, profile="iEXL3 2.65", rill=dict(six["rill"], residentBits=8)))
+rejects(verify_turns.verify, dict(six, iexl3=dict(six["iexl3"], residentBits=4)))
+rejects(verify_turns.verify, dict(six, profile="iEXL3 2.65", iexl3=dict(six["iexl3"], residentBits=8)))
 for count in (True, forecast["proposedTokens"] - 1, forecast["proposedTokens"] + 1):
     forecast["compactDrafts"] = count
     rejects(verify_turns.verify, chat[1])
@@ -272,10 +291,10 @@ verify_turns.verify(chat[1])
 forecast["reusedWeights"] = False
 rejects(verify_turns.verify, chat[1])
 forecast["residencyRequests"] = 0
-assert verify_turns.matched(chat, rill_only=True)["cold_weight_trials"] == [2]
+assert verify_turns.matched(chat, iexl3_only=True)["cold_weight_trials"] == [2]
 rows = queued("duo-a20-prefill.jsonl", 2)
-assert len(verify_turns.matched(rows, rill_only=True)["windows"]) == 2
-stats = rows[0]["rill"]
+assert len(verify_turns.matched(rows, iexl3_only=True)["windows"]) == 2
+stats = rows[0]["iexl3"]
 stats["foldedExpertTiles"] = 0
 rejects(verify_turns.verify, rows[0])
 stats["tensorPanelDispatches"] = stats["tensorDispatches"] + 1
@@ -290,6 +309,23 @@ with tempfile.TemporaryDirectory() as temp:
     assert not list(folder.iterdir())
     path, records, _ = collect(folder, rows, "")
     assert path.is_file() and records == rows
+    for file in ("duo-a20-chat-5120.jsonl", "duo-a20-reuse-5120.jsonl"):
+        assert '"iEXL3 2.65 Q4' in collect(folder, as_lab(queued(file, 8)), "", "--resume-turns")
+    collect(folder, as_lab(queued("duo-1536.jsonl", 4)), "", "--resume")
+    page = next(folder.glob("*.html")).read_text(encoding="utf-8")
+    assert '<tr class="iexl3"><th scope="row">Balanced · 4-bit resident</th><td>Fast</td>' in page
 rows[1]["window"]["session"] = identifier()
 rejects(verify_turns.windows, rows)
+sys.path.insert(0, str(bench.parent / "Tools"))
+lab = importlib.import_module("prepare-lab")
+imported, = json.loads((lab.RESOURCES / "Imports.json").read_bytes())
+parts = imported["files"] + [imported["predictor"]]
+with tempfile.TemporaryDirectory() as temp:
+    folder = Path(temp) / "exlK2"
+    folder.mkdir()
+    for part in parts:
+        (folder / part["name"]).touch()
+        os.truncate(folder / part["name"], part["size"])
+    staged = lab.entries(Path(temp), ["K2"], "none", None, prediction=True)
+assert {Path(part["path"]).name: part["sha256"] for _, part in staged} == {part["name"]: part["sha256"] for part in parts}
 print("Trial window verification passed.")

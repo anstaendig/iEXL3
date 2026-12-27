@@ -49,7 +49,8 @@ public enum AnswerBlock: Equatable, Sendable {
                 continue
             }
             let fence = line.prefix { $0 == line.first }
-            if (line.first == "\u{60}" || line.first == "~"), fence.count >= 3 {
+            if fence.count >= 3, line.first == "~"
+                || (line.first == "\u{60}" && !line.dropFirst(fence.count).contains("\u{60}")) {
                 flush()
                 var code = [String]()
                 let language = line.dropFirst(fence.count).trimmingCharacters(in: .whitespaces)

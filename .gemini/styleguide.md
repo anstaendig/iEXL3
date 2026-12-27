@@ -11,7 +11,7 @@ Follow [`AGENTS.md`](../AGENTS.md) as the source of truth for all pull request r
 
 2. **Lean architecture & zero external dependencies:**
    - Flag any third-party dependency additions, speculative abstractions, wrapper layers, or dead configuration knobs.
-   - Respect strict bottom-up layer boundaries: `Shaders/` & `Accelerators/` -> `Sources/iEXL3Core/` -> `Sources/iEXL3Kit/` -> `Sources/iEXL3CLI/`.
+   - Respect strict bottom-up layer boundaries: `Shaders/` & `Accelerators/` -> `Sources/iEXL3Core/` -> `Sources/iEXL3Kit/` -> `Sources/iEXL3Server/` -> `Sources/iEXL3CLI/`.
 
 3. **`RillApp` release contract:**
    - Flag any breaking changes to the release archive names or layout, the sources `RillApp` copies for its installer (see `AGENTS.md`), or public `iEXL3Kit` APIs (`Session`, `Settings`, `Sampling`, `Reply`, `ReplyProgress`, `Telemetry`, `MemoryEstimate`, `Turn`, `Reasoning`, `ToolDefinition`, `ToolCall`, `ToolResult`, `ToolRound`, `JSONValue`, `ResponseFormat`, `JSONSchema`, `Conversation`, `ChatHistory`, `TextAttachment`, `AnswerBlock`, `AnswerStream`, `CodeStyle`, `SessionPreparation`, `DeviceBenchmark`, `Measurement`, `Quality`, `Model`, `ModelLibrary`, `ModelFile`, `SmallTable`, `VisionInput`, `IEXL3Failure`).

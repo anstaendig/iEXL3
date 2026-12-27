@@ -86,13 +86,12 @@ def hardware(part, length, kernels=False):
     check(not part.is_symlink() and part.is_file() and 0 < part.stat().st_size == length <= 16384,
           "Incomplete hardware report.")
     report = json.loads(part.read_bytes())
-    check(isinstance(report, dict) and report.get("hardware", verify_duo.DUO) == verify_duo.DUO and
+    check(isinstance(report, dict) and report.get("hardware") == verify_duo.DUO and
           all(type(report.get(k)) is int and report[k] > 0 for k in ("memory", "maxBuffer", "cores")) and
           isinstance(report.get("gpu"), str) and report["gpu"], "Unexpected hardware report.")
-    if "neuralEngineCores" in report:
-        check(report.get("hardware") == verify_duo.DUO and isinstance(report["neuralEngineCores"], list) and
-              all(type(n) is int and n >= 0 for n in report["neuralEngineCores"]), "Invalid compute devices.")
-    if kernels or "kernelChecks" in report:
+    check(isinstance(report["neuralEngineCores"], list) and
+          all(type(n) is int and n >= 0 for n in report["neuralEngineCores"]), "Invalid compute devices.")
+    if kernels:
         checks = report.get("kernelChecks")
         core = {"lexical", "codebook", "projection", "experts"}
         optional = {"promptAttention", "visionAttention", "foldedExperts", "draftShortlist", "recurrentUpdates"}
@@ -100,8 +99,7 @@ def hardware(part, length, kernels=False):
         check(isinstance(checks, list) and all(isinstance(k, str) for k in checks)
               and len(checks) == len(set(checks)) and core <= set(checks) <= core | optional, "Invalid kernel coverage.")
         build = report.get("build")
-        check(report.get("hardware") == verify_duo.DUO and report.get("simulator") is False
-              and isinstance(report.get("operatingSystem"), str) and report["operatingSystem"]
+        check(report.get("simulator") is False and isinstance(report.get("operatingSystem"), str) and report["operatingSystem"]
               and type(report.get("lowPower")) is bool and isinstance(build, dict)
               and build.get("gpu") == report["gpu"] and isinstance(build.get("source"), dict)
               and all(isinstance(build.get(k), str) for k in ("executableSHA256", "shadersSHA256", "tensorLibrarySHA256"))
@@ -247,16 +245,6 @@ def receive(udid, domain, folder, session, *, standalone=False, ticket=None, min
                     continue
                 if name and size(udid, domain, name) > len(previous):
                     continue
-                if standalone and previous and not timing:
-                    with tempfile.TemporaryDirectory(dir=folder) as temp:
-                        part = Path(temp) / name
-                        part.write_bytes(previous)
-                        if rows[0].get("task") in ("reuse", "startup"):
-                            verify_turns.reuse(rows)
-                        else:
-                            verify_turns.matched(rows, iexl3_only=True)
-                        os.link(part, folder / name)
-                    return folder / name, rows, checksum
                 if closed and (ticket or (previous and timing)):
                     return None
                 raise ValueError("No complete export found. Check the session and trial log on the Duo.")

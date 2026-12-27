@@ -16,27 +16,30 @@ CATALOG = {m["id"]: m for name in ("Models.json", "Imports.json")
 NV = json.loads((HERE / "nv-files.json").read_bytes())
 PROMPT_IDS = json.loads((HERE / "prompts.json").read_bytes())
 DEFAULT_PROMPTS = ("code", "writing", "list", "proof")
-RELEASES = {"2.17": (4, 2.0), "2.65": (8, 2.5), "4.17": (8, 4.0), "K2": (8, 2.0)}
+EXPERT_BITS = {"K2": 2, "2.17": 2, "2.65": 2.5, "3.17": 3, "4.17": 4, "5.13": 5}
 TRACE = json.loads((RESOURCES / "Benchmark.json").read_text())
-MODELS = {m["id"]: m["revision"] for m in json.loads((RESOURCES / "Models.json").read_text())}
-IMPORTS = {m["id"]: m["revision"] for m in json.loads((RESOURCES / "Imports.json").read_text())}
 BASELINE = ENGINE_REVISION + "/7d83fac3c8f038eebf69d6373e332853fb5001a7"
 ROWS = 400
 STEPS = ROWS - 1
 
 
-LAB_RILL = {"Rill 2.17": ("2.17", 4), "Rill K2": ("K2", 8),
-            "Rill 2.65": ("2.65", 8), "Rill 2.65 Q6": ("2.65", 6), "Rill 2.65 Q4": ("2.65", 4),
-            "Rill 4.17": ("4.17", 8),
-            "iEXL3 2.17": ("2.17", 4), "iEXL3 K2": ("K2", 8),
-            "iEXL3 2.65": ("2.65", 8), "iEXL3 2.65 Q6": ("2.65", 6), "iEXL3 2.65 Q4": ("2.65", 4),
-            "iEXL3 4.17": ("4.17", 8)}
-BALANCED = {bits: profile for profile, (checkpoint, bits) in LAB_RILL.items() if checkpoint == "2.65"}
+LAB_IEXL3 = {"iEXL3 2.17": ("2.17", 4), "iEXL3 K2": ("K2", 8),
+             "iEXL3 2.65": ("2.65", 8), "iEXL3 2.65 Q6": ("2.65", 6), "iEXL3 2.65 Q4": ("2.65", 4),
+             "iEXL3 4.17": ("4.17", 8)}
+BALANCED = {bits: profile for profile, (checkpoint, bits) in LAB_IEXL3.items() if checkpoint == "2.65"}
 
 
 def check(ok, reason):
     if not ok:
         raise ValueError(reason)
+
+
+def fields(pairs):
+    record = {"iexl3" if key == "rill" else key: value for key, value in pairs}
+    check(len(record) == len(pairs), "Duplicate JSON field")
+    if isinstance(record.get("profile"), str):
+        record["profile"] = re.sub("^(Rill|IEXL3) ", "iEXL3 ", record["profile"])
+    return record
 
 
 def cache_bytes(bits, context, batch):
@@ -47,13 +50,12 @@ def cache_bytes(bits, context, batch):
 
 def check_prediction(row, mtp):
     fields = ("passes", "proposals", "verified", "accepted", "triple_passes",
-              "quad_passes", "full_triples", "full_quads", "prediction_width")
+              "quad_passes", "full_triples", "full_quads", "prediction_width",
+              "filtered", "filtered_first")
     check(all(type(row[k]) is int and row[k] >= 0 for k in fields), "Invalid verification counts")
-    passes, proposals, verified, accepted, triples, quads, two, three, width = (row[k] for k in fields)
-    filtered, first = row.get("filtered", 0), row.get("filtered_first", 0)
-    check(("filtered" in row) == ("filtered_first" in row) and type(filtered) is type(first) is int
-          and 0 <= first <= filtered <= min(proposals, passes), "Invalid verification counts")
-    check(row["steps"] == passes + accepted, "Invalid verification counts")
+    passes, proposals, verified, accepted, triples, quads, two, three, width, filtered, first = (row[k] for k in fields)
+    check(first <= filtered <= min(proposals, passes) and row["steps"] == passes + accepted,
+          "Invalid verification counts")
     if not mtp:
         check(width == 1 and not (proposals or verified or accepted or triples or quads or two or three),
               "Invalid verification counts")
@@ -85,12 +87,6 @@ def close(a, b, field):
     check(math.isfinite(a) and math.isclose(a, b, rel_tol=1e-10, abs_tol=1e-12), f"Invalid {field}")
 
 
-def quantile(values, q):
-    rank = (len(values)-1)*q
-    low = int(rank)
-    return values[low] + (values[min(low+1, len(values)-1)] - values[low])*(rank-low)
-
-
 def check_build(row):
     build = row["build"]
     if "source" in build:
@@ -118,12 +114,12 @@ def verify(row):
         profile = row["profile"]
         baseline = profile in ("TensorFold Fast", "TensorFold Exact")
         if not baseline:
-            check(profile in LAB_RILL, "Unknown lab profile")
-            variant, bits = LAB_RILL[profile]
+            check(profile in LAB_IEXL3, "Unknown lab profile")
+            variant, bits = LAB_IEXL3[profile]
     else:
         baseline = False
         variant = row["model"]
-        profile = f"Rill {variant}"
+        profile = f"iEXL3 {variant}"
     trace = row["tokenHash" if lab else "traceHash"]
     check(trace == TRACE["sha256"] == digest(TRACE["tokens"]), "Wrong forced trace")
     check(row["referenceHash"] == TRACE["referenceHash"], "Wrong BF16 reference")
@@ -138,25 +134,24 @@ def verify(row):
     check(output == row["outputHash" if lab else "outputsHash"], "Output digest differs")
     close(row["agreement"], sum(x == y for x, y in zip(TRACE["teacher"], ids))/ROWS, "top-1 agreement")
     build = check_build(row)
-    revision = BASELINE if baseline else MODELS.get(variant) or IMPORTS.get(variant)
-    check(revision and row["revision"] == revision, "Mismatched revision")
+    revision = BASELINE if baseline else CATALOG[variant]["revision"]
+    check(row["revision"] == revision, "Mismatched revision")
     cache = row.get("cacheMiB")
     if baseline:
-        check("rill" not in row and type(cache) is int and cache > 0, "Invalid baseline cache or telemetry")
+        check("iexl3" not in row and type(cache) is int and cache > 0, "Invalid baseline cache or telemetry")
         stride = (960 if profile.endswith("Fast") else 1728) * 1024
         expected = (cache << 20) // stride * stride
         check(expected > 0 and row.get("actualCacheBytes") == expected, "Baseline cache changed")
     else:
-        r = row["rill" if lab else "end"]
-        check(r.get("openingExperts", 0) == 0, "Idle preloading must be off for comparisons")
+        r = row["iexl3" if lab else "end"]
+        check(r["openingExperts"] == 0, "Idle preloading must be off for comparisons")
         check(r["position"] == ROWS and min(r["cacheHits"], r["cacheMisses"]) >= 0
               and r["cacheHits"] + r["cacheMisses"] == ROWS*40*8, "Missing expert routes")
         check(0 <= r["usefulPredictions"] <= r["predictedReads"], "Invalid expert prefetch counts")
-        check(all(r[k] == 0 for k in ("proposedTokens", "verifiedPairs", "acceptedPairs", "draftBytes"))
-              and not r.get("filteredProposals",0) and not r.get("filteredFirst",0),
+        check(all(r[k] == 0 for k in ("proposedTokens", "verifiedPairs", "acceptedPairs", "draftBytes",
+                                         "filteredProposals", "filteredFirst")),
               "Prediction must be disabled for teacher forcing")
-        check(r["expertBits"] == {"K2": 2, "2.17": 2, "2.65": 2.5, "3.17": 3, "4.17": 4, "5.13": 5}[variant],
-              "Wrong expert format")
+        check(r["expertBits"] == EXPERT_BITS[variant], "Wrong expert format")
         if lab:
             check(type(cache) is int and r["cacheBytes"] > 0 and 0 <= (cache << 20) - r["cacheBytes"] < 2 << 20,
                   "Cache budget changed")
@@ -197,8 +192,8 @@ def verify(row):
         v = sorted(q["perPosition"])
         check(len(v) == ROWS and v[0] >= -1e-10 and all(map(math.isfinite, v)), "Invalid KL array")
         close(q["mean"], statistics.fmean(v), "mean KL")
-        close(q["median"], quantile(v, .5), "median KL")
-        close(q["p95"], quantile(v, .95), "p95 KL")
+        close(q["median"], statistics.median(v), "median KL")
+        close(q["p95"], statistics.quantiles(v, n=20, method="inclusive")[-1], "p95 KL")
     return dict(profile=profile, lab=lab, simulator=row["simulator"], hardware=row["hardware"],
                 os=row["operatingSystem" if lab else "os"], build=build, cache_mib=cache,
                 transfer_hash=transfer, agreement=row["agreement"], output_sha256=output, mean_kl=q and q["mean"],
@@ -212,7 +207,7 @@ def validate_lab(reports, minimum):
     anchor = reports[0]
     grouped = {}
     for trial in reports:
-        check(trial["lab"], "Use Rill Lab exports for matched trials")
+        check(trial["lab"], "Use iEXL3 Lab exports for matched trials")
         for key in ("simulator", "hardware", "os", "build", "cache_mib", "low_power", "transfer_hash"):
             check(trial[key] == anchor[key], f"Different {key} across trials")
         check(not trial["simulator"], "Simulator trials cannot qualify phone performance")
@@ -229,7 +224,7 @@ def validate_lab(reports, minimum):
             check(trial["mean_kl"] is not None, f"{profile} missing KL measurement")
             group["scores"].append(trial["mean_kl"])
     check_precisions(grouped)
-    check(any(p.startswith("Rill ") for p in grouped) and any(p.startswith("TensorFold ") for p in grouped),
+    check(any(p.startswith("iEXL3 ") for p in grouped) and any(p.startswith("TensorFold ") for p in grouped),
           "Both engines are required")
     rounds = set(next(iter(grouped.values()))["rates"])
     check(len(rounds) >= minimum and rounds == set(range(len(rounds))), "Too few or missing timing rounds")
@@ -246,13 +241,14 @@ def validate_lab(reports, minimum):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("files", nargs="+", type=Path)
-    parser.add_argument("--matched", action="store_true", help="Require a controlled physical Rill Lab comparison")
+    parser.add_argument("--matched", action="store_true", help="Require a controlled physical iEXL3 Lab comparison")
     parser.add_argument("--minimum", type=int, default=3, help="Minimum matched timing rounds")
     args = parser.parse_args()
     reports = []
     for path in args.files:
         with path.open() as f:
-            records = [json.loads(line) for line in f] if path.suffix == ".jsonl" else [json.load(f)]
+            records = ([json.loads(line, object_pairs_hook=fields) for line in f] if path.suffix == ".jsonl"
+                       else [json.load(f, object_pairs_hook=fields)])
         check(records, "Empty file")
         for i, record in enumerate(records, 1):
             try:

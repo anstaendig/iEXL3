@@ -589,6 +589,7 @@ public actor ModelLibrary {
                 }
             } catch let err as URLError {
                 try Task.checkCancellation()
+                if err.code == .cancelled { throw IEXL3Failure("Unexpected model data. Retry on Wi-Fi.") }
                 guard attempt < 3, [.timedOut, .networkConnectionLost, .resourceUnavailable, .cannotConnectToHost]
                     .contains(err.code) else { throw err }
                 try await Task.sleep(for: .seconds(2 << attempt))
@@ -604,24 +605,26 @@ public actor ModelLibrary {
     }
 }
 
-private final class SegmentProgress: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+private final class SegmentProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let limit: Int64
     private let report: @Sendable (Int64) -> Void
     private let lock = NSLock()
     private var last: TimeInterval = 0
+    private var observation: NSKeyValueObservation?
 
     init(limit: Int64, report: @escaping @Sendable (Int64) -> Void) {
         self.limit = limit
         self.report = report
     }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                    didFinishDownloadingTo location: URL) {}
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
-                    totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite <= limit, totalBytesWritten <= limit else {
-            downloadTask.cancel()
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.observe(\.countOfBytesReceived) { [weak self] task, _ in self?.update(task) }
+    }
+
+    private func update(_ task: URLSessionTask) {
+        guard let reply = task.response as? HTTPURLResponse, reply.statusCode < 300 else { return }
+        guard task.countOfBytesExpectedToReceive <= limit, task.countOfBytesReceived <= limit else {
+            task.cancel()
             return
         }
         let now = ProcessInfo.processInfo.systemUptime
@@ -630,6 +633,6 @@ private final class SegmentProgress: NSObject, URLSessionDownloadDelegate, @unch
             last = now
             return true
         }
-        if post { report(totalBytesWritten) }
+        if post { report(task.countOfBytesReceived) }
     }
 }

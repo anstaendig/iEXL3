@@ -9,10 +9,10 @@ import struct
 import sys
 import uuid
 
-from verify_phone import (BASELINE, DEFAULT_PROMPTS, IMPORTS, LAB_RILL, MODELS, NV, PROMPT_IDS,
-                          RELEASES, check, check_build, check_precisions, check_prediction)
+from verify_phone import (BASELINE, CATALOG, DEFAULT_PROMPTS, EXPERT_BITS, LAB_IEXL3, NV, PROMPT_IDS, check, check_build,
+                          check_precisions, check_prediction)
 
-PROFILES = ("TensorFold Fast", *LAB_RILL, "TensorFold Exact")
+PROFILES = ("TensorFold Fast", *LAB_IEXL3, "TensorFold Exact")
 TASKS = {"prefill": ("corpus-1", "corpus-6"), "chat": DEFAULT_PROMPTS}
 LANGUAGES = ("chinese", "japanese", "russian", "spanish", "finnish", "arabic")
 STOPS = {248044, 248046}
@@ -88,14 +88,14 @@ def counts(row, *keys):
     check(all(type(row.get(k)) is int and row[k] >= 0 for k in keys), "Invalid counters")
 
 
-def check_rill(row, tag, steps, budget, prompt_batch=1024):
-    r = row["rill"]
-    check(r.get("openingExperts", 0) == 0, "Idle preloading must be off for comparisons")
+def check_iexl3(row, tag, steps, budget, prompt_batch=1024):
+    r = row["iexl3"]
+    check(r["openingExperts"] == 0, "Idle preloading must be off for comparisons")
     if "tensorPanelDispatches" in r or "foldedExpertTiles" in r:
         counts(r, "tensorPanelDispatches", "foldedExpertTiles", "tensorDispatches")
         check(r["tensorPanelDispatches"] <= r["tensorDispatches"] and
               (not r["foldedExpertTiles"] or r["expertBits"] == 2.5), "Inconsistent prefill kernels")
-    bits, rate = LAB_RILL[row["profile"]][1], RELEASES[tag][1]
+    bits, rate = LAB_IEXL3[row["profile"]][1], EXPERT_BITS[tag]
     counts(r, "cacheBytes", "cacheHits", "cacheMisses", "position", "predictedReads",
            "usefulPredictions", "verifiedPairs", "acceptedPairs", "draftBytes", "preparedBytes",
            "mappedBytes", "proposedTokens", "promptBatch", "promptRewinds")
@@ -120,10 +120,9 @@ def check_rill(row, tag, steps, budget, prompt_batch=1024):
               r["compactDrafts"] in (0, r["proposedTokens"] if eligible else 0), "Inconsistent prediction kernels")
     check(r["verifiedPairs"] == row["verified"] and r["acceptedPairs"] == row["accepted"] and
           bool(r["draftBytes"]) == row["prediction"], "Prediction telemetry differs")
-    check(("filteredProposals" in r) == ("filteredFirst" in r), "Incomplete draft filters")
-    filtered = r.get("filteredProposals",0)
+    filtered = r["filteredProposals"]
     check_prediction(dict(steps=steps, passes=row["passes"], proposals=r["proposedTokens"],
-                          filtered=filtered, filtered_first=r.get("filteredFirst",0),
+                          filtered=filtered, filtered_first=r["filteredFirst"],
                           verified=row["verified"], accepted=row["accepted"],
                           triple_passes=r["verifiedTriples"], quad_passes=r["verifiedQuads"],
                           full_triples=r["acceptedTriples"], full_quads=r["acceptedQuads"],
@@ -137,13 +136,12 @@ def check_rill(row, tag, steps, budget, prompt_batch=1024):
 def verify(row, *, prompt_batch=1024):
     check("error" not in row, str(row.get("error", "")))
     check_build(row)
-    check(row["platform"] in ("iOS", "macOS") and row["hardware"] and row["operatingSystem"],
-          "Missing platform")
+    check(row["platform"] == "iOS" and row["hardware"] and row["operatingSystem"], "Missing platform")
     if row.get("transferHash") is not None:
         check(re.fullmatch(r"[a-f0-9]{64}", row["transferHash"]), "Invalid transfer hash")
     task, name, profile = row["task"], row["name"], row["profile"]
     if task == "languages":
-        check(name in LANGUAGES and profile in LAB_RILL, "Unknown language trial")
+        check(name in LANGUAGES and profile in LAB_IEXL3, "Unknown language trial")
     else:
         check(task in TASKS and name in TASKS[task] and profile in PROFILES, "Unknown trial")
     spec = PROMPT_IDS[name]
@@ -153,14 +151,12 @@ def verify(row, *, prompt_batch=1024):
     chat, mtp = task in ("chat", "languages"), row["prediction"]
     if "targetTraceHash" in row:
         trace = row["targetTraceHash"]
-        check("projectedCacheMisses" in row and task == "chat" and profile in LAB_RILL
+        check("projectedCacheMisses" in row and task == "chat" and profile in LAB_IEXL3
               and isinstance(trace, str) and re.fullmatch(r"[a-f0-9]{64}", trace), "Invalid target score digest")
     logits = row.get("prefillLogitsHash")
     if "prefillLogitsHash" in row:
-        check(not chat and profile in LAB_RILL and isinstance(logits, str) and
+        check(not chat and profile in LAB_IEXL3 and isinstance(logits, str) and
               re.fullmatch(r"[a-f0-9]{64}", logits), "Unexpected prompt logits digest")
-    check(prompt_batch == 1024 or (prompt_batch == 128 and chat and row["tokens"] <= 128),
-          "Invalid reply batch")
     check(type(mtp) is bool and (chat or not mtp) and row["limit"] == (128 if chat else 1),
           "Unexpected mode")
     ids = row["samples"]
@@ -177,8 +173,8 @@ def verify(row, *, prompt_batch=1024):
         t = row[key]
         check(type(t) in (float, int) and math.isfinite(t) and t > 0, "Invalid "+key)
     if "timing" in row:
-        check(chat and profile in LAB_RILL and "projectedCacheMisses" not in row,
-              "Unexpected Rill reply timing")
+        check(chat and profile in LAB_IEXL3 and "projectedCacheMisses" not in row,
+              "Unexpected iEXL3 reply timing")
         check_timing(row)
     budget = row["cacheMiB"] << 20
     check(0 < row["actualCacheBytes"] <= budget, "Invalid cache")
@@ -188,14 +184,14 @@ def verify(row, *, prompt_batch=1024):
               row["baselinePredictorHash"] == NV["predictor"]["sha256"], "Unexpected TensorFold draft file")
     if profile.startswith("TensorFold"):
         stride = (960 if profile.endswith("Fast") else 1728)*1024
-        check(row["revision"] == BASELINE and "rill" not in row, "Wrong baseline")
+        check(row["revision"] == BASELINE and "iexl3" not in row, "Wrong baseline")
         check(row["actualCacheBytes"] == budget//stride*stride, "Baseline cache changed")
         check(row["verified"] <= row["passes"] and (not mtp or row["passes"] > 0),
               "Invalid baseline predictions")
     else:
-        tag = LAB_RILL[profile][0]
-        check(row["revision"] == (IMPORTS if tag == "K2" else MODELS)[tag], "Wrong checkpoint revision")
-        check_rill(row, tag, steps, budget, prompt_batch)
+        tag = LAB_IEXL3[profile][0]
+        check(row["revision"] == CATALOG[tag]["revision"], "Wrong checkpoint revision")
+        check_iexl3(row, tag, steps, budget, prompt_batch)
     units = steps if chat else row["tokens"]
     seconds = row["decodeSeconds" if chat else "prefillSeconds"]
     return dict(name=name, mode=profile+(" + MTP NVFP4" if packed else " + MTP" if mtp else ""), units=units, seconds=seconds,
@@ -210,13 +206,13 @@ def check_timing(row):
     keys = {"setupSeconds", "firstTokenSeconds", "totalSeconds"}
     check(isinstance(t, dict) and keys <= t.keys() <= keys | {"firstTextSeconds"} and
           all(type(v) in (float, int) and math.isfinite(v) and v >= 0 for v in t.values()),
-          "Invalid Rill reply timing")
+          "Invalid iEXL3 reply timing")
     sampled = t["firstTokenSeconds"]
     complete = t["totalSeconds"]
     prefilled = row["loadSeconds"]+t["setupSeconds"]+row["prefillSeconds"]
     check(prefilled-1e-6 <= sampled <= t.get("firstTextSeconds", complete) <= complete and
           math.isclose(prefilled+row["decodeSeconds"], complete, abs_tol=1e-6, rel_tol=0),
-          "Inconsistent Rill reply timing")
+          "Inconsistent iEXL3 reply timing")
 
 
 def reply_times(turns):
@@ -234,23 +230,22 @@ def reply_times(turns):
     return dict(median_load_and_prefill_s=median(first), median_load_prefill_and_decode_s=median(total))
 
 
-def matched(rows, minimum=3, *, prompt_batch=1024, rill_only=False):
+def matched(rows, minimum=3, *, prompt_batch=1024, iexl3_only=False):
     check(rows and minimum >= 1, "No matched trials")
     timing = windows(rows)
-    projection = rill_only and "projectedCacheMisses" in rows[0]
+    projection = iexl3_only and "projectedCacheMisses" in rows[0]
     if projection:
         check(rows[0]["task"] == "chat", "Cache replay requires short chat turns")
         prompt_batch = 128
     records = [verify(r, prompt_batch=prompt_batch) for r in rows]
     anchor = rows[0]
-    check(anchor["platform"] == "iOS" and not anchor["simulator"] and
-          re.fullmatch(r"iPhone\d+,\d+", anchor["hardware"]), "Physical iPhone required")
+    check(not anchor["simulator"] and re.fullmatch(r"iPhone\d+,\d+", anchor["hardware"]), "Physical iPhone required")
     check(anchor.get("transferHash"), "Use a verified comparison transfer")
-    if rill_only:
+    if iexl3_only:
         check(anchor["build"].get("tensorLibrarySHA256") and not anchor["build"].get("debugLibrarySHA256"),
               "Use a Release build with the TensorOps library")
-    timed = {"timing" in r for r in rows if r["profile"] in LAB_RILL}
-    check(len(timed) <= 1, "Mixed Rill reply clocks")
+    timed = {"timing" in r for r in rows if r["profile"] in LAB_IEXL3}
+    check(len(timed) <= 1, "Mixed iEXL3 reply clocks")
     traced = projection and ("source" in anchor["build"] or any("targetTraceHash" in r for r in rows))
     traces = {}
     output = {}
@@ -267,17 +262,16 @@ def matched(rows, minimum=3, *, prompt_batch=1024, rill_only=False):
             budget = anchor["cacheMiB"]
             sizes = {str(budget)} | {str(n) for n in (2304, 3072, 4096, 4608, 5120, 6144, 8192) if n > budget}
             check(isinstance(values, dict) and set(values) == sizes and
-                  all(type(v) is int and 0 <= v <= r["rill"]["cacheHits"]+r["rill"]["cacheMisses"] for v in values.values())
-                  and values[str(budget)] == r["rill"]["cacheMisses"] and not r["rill"].get("cacheReductions"),
+                  all(type(v) is int and 0 <= v <= r["iexl3"]["cacheHits"]+r["iexl3"]["cacheMisses"] for v in values.values())
+                  and values[str(budget)] == r["iexl3"]["cacheMisses"] and not r["iexl3"]["cacheReductions"],
                   "Invalid projected misses or mismatched replay control")
-        for key in ("hardware", "platform", "simulator", "operatingSystem", "build", "transferHash",
-                    "cacheMiB", "task"):
+        for key in ("hardware", "simulator", "operatingSystem", "build", "transferHash", "cacheMiB", "task"):
             check(r.get(key) == anchor[key], "Mixed "+key)
         check(not r["lowPower"] and r["thermalStart"] == r["thermalEnd"] == "nominal",
               "Thermal or Low Power Mode confounder")
         key = r["name"], r["profile"]
         signature = r["outputHash"], r.get("prefillLogitsHash")
-        if rill_only and r["task"] == "prefill":
+        if iexl3_only and r["task"] == "prefill":
             check(re.fullmatch(r"[a-f0-9]{64}", signature[1] or ""), "Missing prompt logits digest")
         check(output.setdefault(key, signature) == signature,
               "Output changed between repeats or prediction modes")
@@ -287,14 +281,14 @@ def matched(rows, minimum=3, *, prompt_batch=1024, rill_only=False):
           "Mixed TensorFold prediction formats")
     check_precisions({profile for profile, _ in conditions})
     modes = sorted(conditions, key=lambda mode: (PROFILES.index(mode[0]), mode[1]))
-    if rill_only:
-        check(all(p.startswith(("Rill", "iEXL3")) for p, _ in modes), "Use an iEXL3-only transfer")
+    if iexl3_only:
+        check(all(p.startswith("iEXL3") for p, _ in modes), "Use an iEXL3-only transfer")
     else:
-        check(any(p.startswith(("Rill", "iEXL3")) for p, _ in modes) and any(p.startswith("TensorFold") for p, _ in modes),
+        check(any(p.startswith("iEXL3") for p, _ in modes) and any(p.startswith("TensorFold") for p, _ in modes),
               "Include both engines")
     check(all((p, False) in conditions for p, _ in modes), "Missing serial controls")
     languages = anchor["task"] == "languages"
-    check(not languages or rill_only, "Language trials require a Rill-only transfer")
+    check(not languages or iexl3_only, "Language trials require an iEXL3-only transfer")
     names = LANGUAGES if languages else TASKS[anchor["task"]]
     rounds, extra = divmod(len(rows), len(modes)*len(names))
     check((rounds == 1 if projection else rounds >= minimum) and not extra, "Incomplete rounds")
@@ -317,7 +311,7 @@ def matched(rows, minimum=3, *, prompt_batch=1024, rill_only=False):
                     rounds=rounds, projected_misses=summary, **({"target_trace_sha256": traces} if traced else {}))
     for groups in by_mode.values():
         rates = [sum(m["units"] for m in g)/math.fsum(m["seconds"] for m in g) for g in groups]
-        reply = rill_only and anchor["task"] != "prefill"
+        reply = iexl3_only and anchor["task"] != "prefill"
         clocks = reply_times([m for g in groups for m in g]) if reply and "timing" in groups[0][0] else {}
         summary[groups[0][0]["mode"]] = dict(median_tokens_s=median(rates), rounds=rates, **clocks,
             prompts={name: dict(median_tokens_s=median(g[i]["tokens_s"] for g in groups),
@@ -328,9 +322,9 @@ def matched(rows, minimum=3, *, prompt_batch=1024, rill_only=False):
                                 **({"prefill_logits_sha256": groups[0][i]["prefill_logits_sha256"]}
                                    if "prefill_logits_sha256" in groups[0][i] else {}))
                      for i, name in enumerate(names)})
-    cold = [i+1 for i,r in enumerate(rows) if r.get("rill", {}).get("reusedWeights") is False]
     return dict(**timing, task=anchor["task"], hardware=anchor["hardware"], os=anchor["operatingSystem"],
-                **({"cold_weight_trials": cold} if rill_only else {}),
+                **({"cold_weight_trials": [i+1 for i,r in enumerate(rows) if not r["iexl3"]["reusedWeights"]]}
+                   if iexl3_only else {}),
                 build=anchor["build"], transfer_hash=anchor["transferHash"], cache_mib=anchor["cacheMiB"],
                 rounds=rounds, summary=summary)
 
@@ -348,12 +342,11 @@ def startup_mode(row, name, sequence):
           and row["shared"] is False and row["index"] == arm and row["round"] == repeat and row["name"] == name,
           "Unexpected startup order")
     counts(v, "earlyExperts", "earlyReadBytes", "panels", "residencyRequests", "compactDrafts",
-           "context", "requestedCacheMiB", "requestedBits", "width", "batch")
+           "context", "requestedCacheMiB", "requestedBits", "width", "batch", "cacheBudgetBytes")
     check(v["context"] == 8192 and v["batch"] == 1024 and not v["requestedBits"] and not v["requestedCacheMiB"]
           and v["width"] == (1 if mode == "serial" else 4) and row["residentBits"] == 6,
           "Unexpected automatic memory tier")
-    budget = v.get("cacheBudgetBytes", 4096 << 20)
-    check(type(budget) is int and budget == row["cacheMiB"] << 20 and row["cacheMiB"] in (4096, 4352, 4608),
+    check(v["cacheBudgetBytes"] == row["cacheMiB"] << 20 and row["cacheMiB"] in (4096, 4352, 4608),
           "Unexpected automatic cache budget")
     visible = v.get("visibleSeconds")
     check(type(visible) in (float, int) and row["firstSeconds"] <= visible <= row["totalSeconds"],
@@ -376,7 +369,7 @@ def reuse(rows, minimum=3):
     check(rounds >= max(3, minimum) and not extra, "Incomplete session blocks")
     anchor = rows[0]
     check(anchor["platform"] == "iOS" and anchor["hardware"] == "iPhone19,4" and not anchor["simulator"]
-          and anchor["profile"] in ("Rill 2.65 Q4", "Rill 2.65 Q6", "iEXL3 2.65 Q4", "iEXL3 2.65 Q6") and anchor["build"].get("tensorLibrarySHA256")
+          and anchor["profile"] in ("iEXL3 2.65 Q4", "iEXL3 2.65 Q6") and anchor["build"].get("tensorLibrarySHA256")
           and not anchor["build"].get("debugLibrarySHA256") and re.fullmatch(r"[a-f0-9]{64}", anchor["transferHash"]),
           "Expected a verified Release build and the physical Duo")
     if startup:
@@ -390,7 +383,7 @@ def reuse(rows, minimum=3):
         check_build(row)
         bits = row.get("residentBits", 4)
         check(("residentBits" in row) == ("residentBits" in anchor) and type(bits) is int and
-              bits == LAB_RILL[anchor["profile"]][1], "Wrong session precision")
+              bits == LAB_IEXL3[anchor["profile"]][1], "Wrong session precision")
         for field in ("hardware", "platform", "simulator", "operatingSystem", "build", "transferHash",
                       "profile", "cacheMiB", "actualCacheBytes", "restSeconds"):
             check(row[field] == anchor[field], "Mixed "+field)
@@ -401,8 +394,6 @@ def reuse(rows, minimum=3):
         if startup:
             name = names[i // len(STARTUP_MODES) % len(names)]
             mode = startup_mode(row, name, i)
-            check(("cacheBudgetBytes" in row["startup"]) == ("cacheBudgetBytes" in anchor["startup"]),
-                  "Mixed automatic cache reporting")
         else:
             block, index = divmod(i, len(names))
             repeat, phase = divmod(block, 2)
@@ -446,25 +437,25 @@ def reuse(rows, minimum=3):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("file", type=Path, help="Results-*.jsonl exported by Rill Lab")
+    parser.add_argument("file", type=Path, help="Results-*.jsonl exported by iEXL3 Lab")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--matched", action="store_true", help="Require a complete physical phone comparison")
-    mode.add_argument("--iexl3-only", "--rill-only", dest="rill_only", action="store_true", help="Verify a complete iEXL3-only physical phone run")
+    mode.add_argument("--iexl3-only", "--rill-only", dest="iexl3_only", action="store_true", help="Verify a complete iEXL3-only physical phone run")
     parser.add_argument("--manifest", type=Path, help="Check a standalone transfer against the pinned model files")
     parser.add_argument("--minimum", type=int, default=3, help="Minimum complete timing rounds")
     args = parser.parse_args()
-    if args.manifest and not args.rill_only:
-        parser.error("--manifest requires --rill-only")
+    if args.manifest and not args.iexl3_only:
+        parser.error("--manifest requires --iexl3-only")
     import verify_duo
     rows, _ = verify_duo.read_export(args.file)
     check(rows and all(isinstance(r, dict) for r in rows), "Expected trial records")
-    if args.rill_only and rows[0].get("task") in ("reuse", "startup"):
+    if args.iexl3_only and rows[0].get("task") in ("reuse", "startup"):
         result = reuse(rows, args.minimum)
     else:
-        result = (matched(rows, args.minimum, rill_only=args.rill_only)
-                  if args.matched or args.rill_only else [verify(r) for r in rows])
+        result = (matched(rows, args.minimum, iexl3_only=args.iexl3_only)
+                  if args.matched or args.iexl3_only else [verify(r) for r in rows])
     if args.manifest:
-        verify_duo.check_transfer(args.manifest, result, rows, rill_only=True)
+        verify_duo.check_transfer(args.manifest, result, rows, iexl3_only=True)
     print(json.dumps(result, allow_nan=False, indent=2))
 
 

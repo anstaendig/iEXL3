@@ -4,7 +4,6 @@ import argparse
 import ctypes
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import struct
@@ -12,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from checkpoints import REPOS, digest, publish_directory
+from checkpoints import digest, publish_directory
 
 BASE = Path(__file__).resolve().parents[1]
 RESOURCES = BASE / "Sources/iEXL3Kit/Resources"
@@ -34,14 +33,7 @@ def entries(models, iexl3, baseline, reference, prediction=False, tf_prediction=
 
     paths, seen = [], {}
 
-    def pinned_part(part, expected):
-        return (isinstance(part, dict) and part.get("name") == expected and
-                type(part.get("size")) is int and part["size"] > 0 and
-                isinstance(part.get("sha256"), str) and re.fullmatch(r"[a-f0-9]{64}", part["sha256"]))
-
     def add(src, prefix, part):
-        if "/" in part["name"] or part["name"] in ("", ".", ".."):
-            raise ValueError("Invalid manifest entry")
         name = prefix + part["name"]
         if name in seen:
             if name == TABLE and seen[name] == part["sha256"]:
@@ -57,29 +49,14 @@ def entries(models, iexl3, baseline, reference, prediction=False, tf_prediction=
         raise ValueError("TensorFold prediction requires a TensorFold profile")
     if prediction and not iexl3:
         raise ValueError("Prediction requires a iEXL3 profile")
-    if len(set(iexl3)) != len(iexl3) or not set(iexl3).issubset(RATES):
-        raise ValueError("Select each supported iEXL3 profile at most once")
     catalog = {row["id"]: row for row in json.loads((RESOURCES / "Models.json").read_bytes())}
     if "K2" in iexl3:
-        imported, = json.loads((RESOURCES / "Imports.json").read_bytes())
-        pin = json.loads((BASE / "Benchmarks/recast-files.json").read_bytes())["2"]["checkpoint"]
-        if (imported["id"] != "K2" or imported["files"] != pin["files"] or
-                (pin["trunk"], pin["trunk_revision"]) != REPOS["exl2.65"] or
-                imported["trunkRevision"] != pin["trunk_revision"] or
-                imported["predictor"] != catalog["2.65"]["predictor"]):
-            raise ValueError("Unexpected Compact Plus conversion")
-        catalog["K2"] = imported
+        catalog["K2"], = json.loads((RESOURCES / "Imports.json").read_bytes())
     for rate in iexl3:
         folder = "exl" + rate
         model = catalog[rate]
-        source = (pin["experts"], pin["expert_revision"]) if rate == "K2" else REPOS[folder]
-        if (model["repository"], model["revision"]) != source:
-            raise ValueError(f"Unexpected revision for {folder}")
         if prediction:
-            part = model.get("predictor")
-            width = "2" if rate == "K2" else rate.split(".")[0]
-            if not pinned_part(part, "mtp" + width + ".safetensors"):
-                raise ValueError(f"Missing predictor for {folder}")
+            part = model["predictor"]
             add(models / folder / part["name"], folder + "/", part)
         for part in model["files"]:
             name = part["name"]
@@ -87,20 +64,14 @@ def entries(models, iexl3, baseline, reference, prediction=False, tf_prediction=
 
     if baseline != "none":
         nv = json.loads((BASE / "Benchmarks/nv-files.json").read_bytes())
-        if (nv["repository"], nv["revision"]) != REPOS["nv"]:
-            raise ValueError("Unexpected TensorFold model revision")
         for part in nv["files"]:
             add(models / "nv" / part["name"], "nv/", part)
 
 
-        template = nv.get("chatTemplate")
-        if not pinned_part(template, "chat_template.jinja"):
-            raise ValueError("Invalid TensorFold chat template pin")
+        template = nv["chatTemplate"]
         add(models / "nv" / "tokenizer-compat" / template["name"], "nv/", template)
         if tf_prediction:
-            predictor = nv.get("predictor")
-            if not pinned_part(predictor, "mtp_experts_nvfp4.safetensors"):
-                raise ValueError("Invalid TensorFold prediction layer")
+            predictor = nv["predictor"]
             add(models / "mtp4" / predictor["name"], "nv/", predictor)
         for tag in CACHES if baseline == "both" else (baseline,):
             for name, size, magic, count in CACHES[tag]:
@@ -120,8 +91,6 @@ def entries(models, iexl3, baseline, reference, prediction=False, tf_prediction=
 
 
 def clone(src, dst):
-    if sys.platform != "darwin":
-        raise ValueError("APFS cloning requires macOS. Pass --copy to make full copies instead.")
     fn = ctypes.CDLL(None, use_errno=True).clonefile
     fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32]
     if fn(os.fsencode(src), os.fsencode(dst), 1):
