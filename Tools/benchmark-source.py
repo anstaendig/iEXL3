@@ -6,11 +6,12 @@ import sys
 
 project = Path(__file__).resolve().parents[1]
 folders = ["Sources", "Shaders", "Accelerators", "Benchmarks/Phone"]
+engine = ["Sources/iEXL3Core", "Sources/iEXL3Kit", "Shaders", "Accelerators"]
 inputs = ["Package.swift", "Benchmarks/Lab.yml", "Benchmarks/nv-files.json",
           "Support/ExtraMemory.entitlements", "Tools/benchmark-source.py"]
 
 
-def source_hash(root):
+def source_hash(root, folders=folders, inputs=inputs):
     paths = [p.relative_to(root) for name in folders for p in (root / name).rglob("*")
              if p.is_file() and not p.name.startswith(".")]
     paths.extend(map(Path, inputs))
@@ -18,9 +19,13 @@ def source_hash(root):
     return hashlib.sha256(json.dumps(hashes, separators=(",", ":")).encode()).hexdigest()
 
 
+def engine_hash():
+    return source_hash(project, engine, ["Package.swift"])
+
+
 def stamp():
     digest = source_hash(project)
-    result = {"sha256": digest}
+    result = {"sha256": digest, "engine": engine_hash()}
 
     def git(*args):
         return subprocess.check_output(["git", "-C", project, *args], stderr=subprocess.DEVNULL, text=True).strip()
@@ -38,7 +43,9 @@ def stamp():
 
 if __name__ == "__main__":
     path = Path(sys.argv[1])
-    if len(sys.argv) == 3 and sys.argv[2] == "--verify":
+    if sys.argv[1] == "--engine":
+        print(engine_hash())
+    elif len(sys.argv) == 3 and sys.argv[2] == "--verify":
         if json.loads(path.read_text())["sha256"] != source_hash(project):
             raise SystemExit("Benchmark source digest mismatch")
     else:

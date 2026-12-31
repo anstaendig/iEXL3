@@ -38,12 +38,14 @@ After code review, a maintainer verifies the PR commit on Apple Silicon and post
 
 ## Cutting a Release
 
-Tagging and pushing a semantic version tag (for example `v0.0.3`, after updating the CLI version to match) automatically builds, verifies, generates the changelog, and publishes the GitHub Release:
+Follow [Releases in `AGENTS.md`](AGENTS.md#releases). After the iPhone Duo run is committed on `experiments`, this checks it, sets the version, moves `main` forward, waits for CI, pushes the tag and waits for the release:
 
 ```sh
-git tag -a v0.0.3 -m "iEXL3 v0.0.3"
-git push origin v0.0.3
+Tools/release.py --dry-run
+Tools/release.py
 ```
+
+A tag whose engine has no matching iPhone Duo run is not released.
 
 `.github/workflows/release.yml` runs `Tools/verify.sh --ci`, builds macOS and iOS (`iphoneos` / `iphonesimulator`) Metal 3.1 and Metal 4 shaders, packages `iEXL3-<tag>-macos-arm64.tar.gz`, `iEXL3-<tag>-ios-shaders.tar.gz`, and `SHA256SUMS.txt`, and automatically compiles release notes from merged PRs (categorized via `.github/release.yml`), direct commits since the previous tag, any optional curated `CHANGELOG.md` highlights, and a Full Changelog comparison link.
 

@@ -93,6 +93,9 @@ def check_build(row):
         source = build["source"]
         check(isinstance(source, dict) and isinstance(source.get("sha256"), str)
               and re.fullmatch(r"[a-f0-9]{64}", source["sha256"]), "Invalid benchmark source digest")
+        if "engine" in source:
+            check(isinstance(source["engine"], str) and re.fullmatch(r"[a-f0-9]{64}", source["engine"]),
+                  "Invalid engine source digest")
         if "baseRevision" in source or "modified" in source:
             check(isinstance(source.get("baseRevision"), str)
                   and re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", source["baseRevision"])

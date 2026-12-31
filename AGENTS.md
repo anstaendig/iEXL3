@@ -20,7 +20,7 @@ Dependencies flow strictly bottom-up; never invert layer imports:
    - CLI (`--self-test`, `--plan`, `--image`, `--serve`, one-shot/multi-turn chat) and the `--bench-generate` command used by `Benchmarks/parity.py`.
 6. **`Benchmarks/`, `Tools/` & `Tests/`:**
    - `Benchmarks/`: physical iPhone A20 Pro comparison app (`Phone/`, `Lab.yml`, `duo_run.py`, `duo_report.py`, `verify_duo.py`, `verify_turns.py`, `verify_phone.py`), host parity gate (`parity.py`), and verified A20 Pro result archives (`results/`). Keep historical one-off codec probes out of the repo.
-   - `Tools/`: `verify.sh`, `verify-pr.sh`, `check-comments.py`, `metal.sh`, `core-test.sh`, `build-lab.sh`, `build-lab-libs.sh`, `prepare-lab.py`, `checkpoints.py`, `catalog.py`, `pack-ng4.cpp` (standalone fallback for `RillApp` installer; Mac CLI uses `iexl3 --pack-ng4`), `prepare-phone.py`, `install_phone.py` (signs and installs `iEXL3Lab`), `verify-bundle.sh`. `build-lab.sh` generates the untracked `Benchmarks/iEXL3Lab.xcodeproj` from `Lab.yml`.
+   - `Tools/`: `verify.sh`, `verify-pr.sh`, `release.py`, `release_notes.py`, `check-comments.py`, `metal.sh`, `core-test.sh`, `build-lab.sh`, `build-lab-libs.sh`, `prepare-lab.py`, `checkpoints.py`, `catalog.py`, `pack-ng4.cpp` (standalone fallback for `RillApp` installer; Mac CLI uses `iexl3 --pack-ng4`), `prepare-phone.py`, `install_phone.py` (signs and installs `iEXL3Lab`), `verify-bundle.sh`. `build-lab.sh` generates the untracked `Benchmarks/iEXL3Lab.xcodeproj` from `Lab.yml`.
    - `Tests/`: `CoreTests/main.mm`, `iEXL3KitTests/` (smoke suite + `Fixtures/tokenizer-vectors.json`), `iEXL3CLITests/ServerTests.swift`.
 
 ## `RillApp` Release Contract
@@ -47,7 +47,7 @@ Dependencies flow strictly bottom-up; never invert layer imports:
 
 ## Experiments
 
-Experiment work lives on the `experiments` branch. `main` receives only changes that were kept, by pull request.
+Experiment work lives on the `experiments` branch, and `main` moves forward with each release.
 
 Finish each experiment with one commit before starting the next. An experiment is finished when its planned trials are validated, or it is stopped early and logged as partial. The commit contains:
 
@@ -57,6 +57,16 @@ Finish each experiment with one commit before starting the next. An experiment i
 4. The engine change, only if it was kept, after `Tools/verify.sh` passes.
 
 Name the experiment IDs and the decision in the commit subject, such as `Experiments 2004-2006: keep cache growth after the first token`. Scratch probes and raw phone exports stay in the ignored `.research/` folder.
+
+## Releases
+
+Release every kept speedup as soon as its experiment is committed, before starting the next one. Kept means matched pairs in both orders on the physical iPhone Duo at nominal temperature, a gain larger than its error, and output identical to serial.
+
+1. Build iEXL3 Lab from the commit to release and run its startup suite with 30 seconds of rest. Save the export as `Benchmarks/results/duo-a20-release.jsonl`, replacing the previous one. It compares serial, automatic and prepared replies.
+2. If the change adds something that suite never calls, test it on the iPhone Duo in the form being released and log that in `docs/duo.md`.
+3. Describe the change under `[Unreleased]` in `CHANGELOG.md` with its measured gain. Mark API breaks with `(breaking)`, which raises the minor version.
+4. Commit, then run `Tools/release.py`. It is done when it prints the release link. After a failure, fix the cause and run it again: it continues with the same version.
+5. Move `RillApp` to the new version and release it.
 
 ## Build & Verification
 

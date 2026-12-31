@@ -6,6 +6,7 @@ import Metal
 public struct BenchmarkBuild: Codable, Equatable, Sendable {
     public struct Source: Codable, Equatable, Sendable {
         public let sha256: String
+        public let engine: String?
         public let baseRevision: String?
         public let modified: Bool?
     }
