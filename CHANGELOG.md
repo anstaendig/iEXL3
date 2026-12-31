@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-31
+
 Faster replies on the iPhone Duo with the same tokens. The speeds below were measured on December 21 and 22, before the code cleanup in this release, and have not been measured again since. On December 31, 28 replies on the iPhone Duo matched serial decoding exactly.
 
 ### Changed

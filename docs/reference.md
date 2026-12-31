@@ -54,7 +54,7 @@ C ABI declarations live in [`Sources/iEXL3Core/include/iEXL3.h`](../Sources/iEXL
 
 ### iOS App Integration, Shaders, Catalogs & Privacy Manifest
 
-Downstream iOS apps can consume `iEXL3Kit` directly as a versioned SwiftPM dependency (`.package(url: "https://github.com/anstaendig/iEXL3.git", from: "0.0.2")`) paired with the prebuilt iOS shader archive published on each GitHub Release (`iEXL3-v<version>-ios-shaders.tar.gz`) — no sibling `iEXL3` source checkout or Metal toolchain is required.
+Downstream iOS apps can consume `iEXL3Kit` directly as a versioned SwiftPM dependency (`.package(url: "https://github.com/anstaendig/iEXL3.git", from: "0.1.0")`) paired with the prebuilt iOS shader archive published on each GitHub Release (`iEXL3-v<version>-ios-shaders.tar.gz`) — no sibling `iEXL3` source checkout or Metal toolchain is required.
 
 - **Prebuilt iOS Shader Archive (`iEXL3-v<version>-ios-shaders.tar.gz`):**
   - `iphoneos/iEXL3.metallib` and `iphonesimulator/iEXL3.metallib`: Metal 3.1 libraries built with `-mios-version-min=18.0` / `-mios-simulator-version-min=18.0`, containing both dynamic function-constant kernels and static Qwen4-35B-A3B (`-DIEXL3_STATIC_35B`, `q35_*`) kernels.
