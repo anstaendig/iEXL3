@@ -16,6 +16,7 @@ changelog = project / "CHANGELOG.md"
 command_line = project / "Sources/iEXL3CLI/iEXL3CLI.swift"
 version_files = (command_line, project / "README.md", project / "docs/reference.md")
 private_text = re.compile(r"/Users/\w|\b[0-9A-F]{8}-[0-9A-F]{16}\b")
+unchanged_line = re.compile(r"^[ -].*\n", re.M)
 
 
 def read(*command):
@@ -50,7 +51,7 @@ def check_branch():
     require(not read("git", "status", "--porcelain"), "Commit every change first.")
     run("git", "fetch", "origin", "main")
     require(succeeds("git", "merge-base", "--is-ancestor", "origin/main", "HEAD"), "Merge origin/main first.")
-    outgoing = read("git", "log", "-p", "--format=%B", "origin/main..HEAD")
+    outgoing = unchanged_line.sub("", read("git", "log", "-p", "--format=%B", "origin/main..HEAD"))
     require(not private_text.search(outgoing) and not any(team in outgoing for team in signing_teams()),
             "The new commits contain a home path, a device identifier or a signing team.")
 
