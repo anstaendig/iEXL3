@@ -3240,3 +3240,52 @@ Milliseconds per reply pass:
 One more row costs 5.1 ms plus 0.24 ms for each expert it misses, about 8–14 ms together. A right second choice saves one token, or about 24 ms. In the best range that is 33% of 24 ms, or 8 ms. The two choices would also need separate recurrent states. The idea is dropped.
 
 **Stopping a wrong row part-way.** The passes checked 965 rows and rejected 149. If the engine always knew halfway through a pass, it would save about 5 ms for each of them, 3.5% of reply time. Knowing needs a vocabulary check in the middle of every pass. A check with the full projection takes 3.3–4.0 ms, which is 7–8% of a pass. The compact check of the draft head is cheaper, but it still needs a mixer and a round trip to the CPU in every pass, and every row it stops by mistake costs a token. Too little is left to build it, so the idea is dropped.
+
+### How far the draft head can be trusted
+
+Raw records: [duo-a20-dec31-drafts.json](../Benchmarks/results/duo-a20-dec31-drafts.json).
+
+The engine drafts up to three tokens and stops early when the draft head seems unsure. This recording drafts seven tokens at every position of 30 replies and commits only one, so each draft can be compared with the real reply. It covers code, code edits, writing, maths, databases, history, email and three other languages.
+
+| Confidence of a draft | Drafts | Right |
+| ---: | ---: | ---: |
+| below 0.3 | 112 | 16% |
+| 0.3–0.5 | 416 | 29% |
+| 0.5–0.7 | 657 | 46% |
+| 0.7–0.8 | 307 | 54% |
+| 0.8–0.9 | 416 | 64% |
+| 0.9–0.95 | 298 | 77% |
+| 0.95–0.99 | 536 | 79% |
+| 0.99 and above | 3,081 | 98% |
+
+The head is too sure of itself below 0.99, but its confidence means the same thing for the first draft and the seventh. As long as it stays sure, longer blocks remain safe.
+
+**A calibrated rule.** A logistic fit turns the confidence and the recent acceptance rate into a probability. The rule multiplies these along the block, keeps a row above 35% and drafts another one above 70%. Using the [cost of passes and rows](#second-hardware-review-of-the-a20-pro), it was scored on the same recordings, always leaving out the prompt being scored.
+
+| Longest block | Time per token against today’s rule |
+| ---: | ---: |
+| 4 | about the same |
+| 5 | −2% |
+| 6 | −3% |
+| 8 | −3.5% |
+
+Today’s thresholds with eight rows would reach 1–2%. These are estimates. Both versions are built and will be timed on the Duo.
+
+### Learning which experts to load first
+
+Raw records: [duo-a20-dec31-routes.json](../Benchmarks/results/duo-a20-dec31-routes.json).
+
+A session loads 960 experts before the first Send, in an order derived from a few prompts. This recording logs every expert that 20 different opening prompts used, 3,569 each on average. The new order ranks experts by how many of the prompts used them. Each prompt was scored with an order learned from the other 19.
+
+| Loaded before Send | Still to read, today’s order | Still to read, learned order |
+| ---: | ---: | ---: |
+| 960, today | 2,615 | 2,624 |
+| 1,920 | 2,237 | 1,692 |
+| 3,200 | 1,728 | 990 |
+| 3,800 | 1,504 | 781 |
+| 4,150 | 1,385 | 688 |
+
+At 0.35 ms per expert, 3,800 experts in the learned order could save about 0.6 s before the first word. Loading them takes about 1.3 s, which has to fit in the time the user spends typing. The order never saw the code and writing prompts used for timing.
+
+**Draft experts.** The same recording counted 13,520 expert picks by the draft head. Its 256 experts take about 200 MB. The busiest 128 cover 81% of the picks, so with half of them in memory every draft step would miss 1.5 experts on average. The step would have to stop, read its routes on the CPU and wait for flash. By estimate that costs about 1 ms per pass, or 2% of reply time. The freed 100 MB would hold 100 more model experts. The last 512 MiB of cache saved 6% of a conversation, so 100 MB is worth about 1%. The idea is dropped.
+
