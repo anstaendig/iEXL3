@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.1.0] - 2026-12-31
 
-Faster replies on the iPhone Duo with the same tokens. The speeds below were measured on December 21 and 22, before the code cleanup in this release, and have not been measured again since. On December 31, 28 replies on the iPhone Duo matched serial decoding exactly.
+Faster replies on the iPhone Duo with the same tokens. The speeds below were measured on December 21 and 22, before the code cleanup in this release. On December 31 the engine from before the cleanup and this one ran alternately on the iPhone Duo and were equally fast.
 
 ### Changed
 - **Expert cache on A20 Pro:** The automatic 35B profile with six-bit dense weights and `8192` context grows the expert cache from `4096` to as much as `4608 MiB` after the first token. Six matched four-reply conversations on the physical iPhone Duo finished 6.15% sooner with identical tokens.
@@ -22,7 +22,7 @@ Faster replies on the iPhone Duo with the same tokens. The speeds below were mea
 - **iEXL3 Lab:** `Tools/build-lab.sh` generates `Benchmarks/iEXL3Lab.xcodeproj`, which is no longer committed. `Tools/install_phone.py` is now only the Lab signing and transfer helper. The verifiers print archived results under the `iEXL3` names.
 
 ### Added
-- **`Session.prepareReply()`:** Brings the model’s memory back while the user types, so the next prompt does not wait for iOS to unpack it. In twelve matched four-reply conversations on the physical iPhone Duo, all twelve finished sooner with identical tokens. They took 8.6% less time with 20-second pauses and 24.9% less with 60-second pauses. The request ends by itself after 10 s without a Send. `SessionPreparation` makes the same request once the model has loaded.
+- **`Session.prepareReply()`:** Brings the model’s memory back while the user types, so the next prompt does not wait for iOS to unpack it. In eight matched four-reply conversations on the physical iPhone Duo, all eight finished sooner with identical tokens. They took 3.0% less time with 20-second pauses and 9.4% less with 60-second pauses. This entry first said 8.6% and 24.9%. Those figures also counted requests that this version always makes by itself. The request ends by itself after 10 s without a Send. `SessionPreparation` makes the same request once the model has loaded.
 
 ### Removed
 - **C ABI (breaking):** `IEXL3Options.read_parts` and the option flags `IEXL3_PIPELINE`, `IEXL3_PAGE_IO`, `IEXL3_STREAM_PREFILL` and `IEXL3_AUTO_HEAD`. `iexl3_defaults` always enabled them and they are now always on. The struct layout changed, so rebuild C callers and drop these names. The remaining flag values are unchanged.

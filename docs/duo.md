@@ -3105,7 +3105,7 @@ Longer pauses cost the current engine more, because iOS has more time to compres
 
 **A real shortage.** In one conversation iOS sent a memory warning during the pause. Other work then pinned about 1.1 GiB just as the memory was being prepared. Total pinned memory reached 9.3 GiB, and iOS had ended the test app at 9.76 GiB before. The safeguard returned 508 MiB before the prompt started, and the conversation finished with the same tokens. That pair counts in the table and is the one that the first version lost.
 
-**In the engine.** `Session.prepareReply()` does this for apps. Nothing checks for a shortage while the user types, so the public version adds a limit. It releases the memory 10 seconds after the last call, on a memory warning and before encoding an image. For the first message, `SessionPreparation` makes the request as soon as the model has loaded. The public version has passed its own tests. It still needs its run on the phone in the final combined check.
+**In the engine.** `Session.prepareReply()` does this for apps. Nothing checks for a shortage while the user types, so the public version adds a limit. It releases the memory 10 seconds after the last call, on a memory warning and before encoding an image. For the first message, `SessionPreparation` makes the request as soon as the model has loaded. The public version has passed its own tests, and its [run on the phone](#typing-preparation-in-the-released-engine) followed on December 31.
 
 ### The gap between two draft steps
 
@@ -3352,3 +3352,35 @@ All 27 replies matched in every mode. The first two replies are 128 tokens long 
 The cache grew to 4,608 MiB in 15 trials and stayed at 4,096 MiB in 12. Growth waits for free memory and tries again every two seconds, so a short reply can end first. The six long-prompt trials with drafting never got the larger cache, while two of the three serial ones did.
 
 **A correction to the method.** The runs in experiments 2081–2091 asked for a fixed 4,096 MiB cache and a 4,096-token context. That turns cache growth off, and RillApp does not use those settings. The matches with the serial engine still count. The pass times and miss counts describe the smaller cache. Experiments 2082–2084 and 2090 dropped four ideas on the strength of those traces, so the traces will be repeated with the automatic settings. All later timed runs use them too.
+
+### Typing preparation in the released engine
+
+Raw records: [duo-a20-dec31-released.json](../Benchmarks/results/duo-a20-dec31-released.json).
+
+This is the final phone run of `Session.prepareReply()` in its public form. One version calls it three seconds before each follow-up, the other never does. Both use the automatic settings. Each row covers four pairs of four-reply conversations, two on code and two on writing, in both orders. The errors are standard errors.
+
+| Pauses | Whole conversation | Pairs ahead | First word of follow-ups |
+| --- | ---: | ---: | ---: |
+| 20 seconds | −3.0% ± 0.5 | 4 of 4 | −17.2% ± 3.2 |
+| 60 seconds | −9.4% ± 2.5 | 4 of 4 | −33.7% ± 8.2 |
+
+**Why this is less than on December 22.** That test reported 8.6% and 24.9% against an engine that never asked for its memory early. The released engine already asks when the model has loaded and at the start of each prompt, and it holds the memory until the reply ends. What remains is the part that only an app can add.
+
+Follow-ups also start about 80 ms later than on December 22, with and without the call. The next section rules out the cleanup as the cause.
+
+### Speed before and after the cleanup
+
+Raw records: [duo-a20-dec31-released.json](../Benchmarks/results/duo-a20-dec31-released.json).
+
+About 2,100 lines left the engine on December 28, after its speed had been measured. Here the engine from just before that cleanup and the one after it ran in the same test app, installed in the order before, after, after, before. Every conversation called `prepareReply()` one second after each reply and sent the next message three seconds later.
+
+| | Before | After |
+| --- | ---: | ---: |
+| Generation, code | 4.37 s | 4.38 s |
+| Generation, writing | 5.21 s | 5.08 s |
+| Median first word of a follow-up | 0.45 s | 0.41 s |
+| Follow-ups above 0.7 s | 5 of 24 | 3 of 24 |
+
+Each value covers four conversations per workload, and all tokens matched. The cleanup did not slow the engine. The older engine shows the same later follow-ups as the current one, so the difference from December 22 lies in the test app or in the state of the phone.
+
+**Rare long waits.** Eight of these 48 follow-ups took 0.7–1.8 s to show their first word, in both versions. Two came from one conversation in which the phone ran short of memory and the engine returned its extra cache. The other six are unexplained. They came within minutes of installing the app, and only 2 of the 24 follow-ups with typing preparation in the longer test took more than 0.7 s.
