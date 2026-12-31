@@ -3289,3 +3289,23 @@ At 0.35 ms per expert, 3,800 experts in the learned order could save about 0.6 s
 
 **Draft experts.** The same recording counted 13,520 expert picks by the draft head. Its 256 experts take about 200 MB. The busiest 128 cover 81% of the picks, so with half of them in memory every draft step would miss 1.5 experts on average. The step would have to stop, read its routes on the CPU and wait for flash. By estimate that costs about 1 ms per pass, or 2% of reply time. The freed 100 MB would hold 100 more model experts. The last 512 MiB of cache saved 6% of a conversation, so 100 MB is worth about 1%. The idea is dropped.
 
+### Passes with up to eight rows
+
+Raw records: [duo-a20-dec31-wide.json](../Benchmarks/results/duo-a20-dec31-wide.json).
+
+New kernels let one pass check up to eight tokens. This trace shows what such a pass costs. It covers code, writing and an editing conversation, in which the user asks for the same code with small changes.
+
+| Rows | Passes | Time | Missed experts | Tokens kept | Time per token |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 78 | 39.0 ms | 16 | 1.00 | 39.0 ms |
+| 2 | 393 | 45.5 ms | 35 | 1.64 | 27.8 ms |
+| 3 | 74 | 53.6 ms | 52 | 2.61 | 20.5 ms |
+| 4 | 189 | 71.4 ms | 94 | 3.83 | 18.7 ms |
+| 8 | 68 | 125.4 ms | 201 | 7.10 | 17.7 ms |
+
+Passes with five to seven rows were rare. A pass takes about 25.4 ms, plus 5.4 ms per row, plus 0.27 ms per missed expert. The average error over 819 passes is 3.3 ms.
+
+Each row brings about 25 new experts, however many rows share the pass. So a wide pass spreads the fixed cost over more tokens but saves no reads. An eight-row pass only beats a four-row pass when nearly every token is right. These single traced runs do not decide whether wider blocks are worth keeping. The timed runs will.
+
+**Models that draft a whole block.** DSpine2 proposes seven tokens in one step, and its authors report 4.02 kept tokens per pass. On this phone such a pass takes about 125 ms before any time for the draft model. That is 31 ms per kept token. The built-in head already needs just 23–28 ms. If the drafter always knew how many tokens to send, a five-row pass would take about 89 ms, or 22 ms per token, and running the draft model would use up that margin. It would also need 200 MB or more of memory. The idea is dropped, and with it the plan to run a draft model on the Neural Engine.
+
