@@ -3206,3 +3206,37 @@ The eleventh section records where the matrix unit keeps each value.
 | Fill, learned | 3,200 or 3,800 experts load before the first Send |
 
 The Mac does not run the A20 Pro’s own prompt kernels, so each version still has to match the serial reference on the Duo before it is timed.
+
+### Idle time in the current engine
+
+Raw records: [duo-a20-dec31-idle.json](../Benchmarks/results/duo-a20-dec31-idle.json).
+
+This trace records every GPU command, expert read and CPU wait in four conversations of four replies. It is the first one with polling, early submission, late input reads and held memory together. The test app was rebuilt for it, and its replies match the serial engine and the hashes recorded earlier in December.
+
+Milliseconds per reply pass:
+
+| Conversation | Pass | GPU busy | Waiting for reads | Before the first layer | Layers without reads | After the projection |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Code | 58.0 | 74% | 14.1 | 0.84 | 0.06 | 0.22 |
+| Writing | 42.8 | 88% | 4.4 | 0.63 | 0.10 | 0.18 |
+| 627-token prompt | 47.6 | 83% | 5.8 | 1.91 | 0.11 | 0.20 |
+| 3,652-token prompt | 51.4 | 82% | 8.2 | 0.73 | 0.10 | 0.21 |
+
+**Submission.** On layers without reads the GPU now waits about 0.1 ms in a whole pass, spread over some 40 gaps. Submitting a pass as one command could save 0.2% at most, so the idea is dropped.
+
+**Reads.** Nearly all idle time in a pass is a wait for flash. It grows with the number of rows. A code pass with four rows misses 121 experts and only 12% of its layers miss nothing. With one row, 58–79% of the layers miss nothing.
+
+**Prompts.** The GPU was busy for 37% of a 52-token prompt, 40% of a 627-token prompt and 96% of a 3,652-token prompt. Prompts of up to a few hundred tokens wait for flash, so loading experts before the first Send could help both of the shorter ones.
+
+**A second choice for the first draft.** When the first drafted token was wrong, the draft head's second choice was often right. A pass could check both.
+
+| Confidence in the first choice | Drafts | First right | Second right |
+| ---: | ---: | ---: | ---: |
+| 0.2–0.4 | 56 | 25% | 21% |
+| 0.4–0.6 | 110 | 35% | 27% |
+| 0.6–0.8 | 100 | 48% | 33% |
+| 0.8–1.0 | 232 | 82% | 10% |
+
+One more row costs 5.1 ms plus 0.24 ms for each expert it misses, about 8–14 ms together. A right second choice saves one token, or about 24 ms. In the best range that is 33% of 24 ms, or 8 ms. The two choices would also need separate recurrent states. The idea is dropped.
+
+**Stopping a wrong row part-way.** The passes checked 965 rows and rejected 149. If the engine always knew halfway through a pass, it would save about 5 ms for each of them, 3.5% of reply time. Knowing needs a vocabulary check in the middle of every pass. A check with the full projection takes 3.3–4.0 ms, which is 7–8% of a pass. The compact check of the draft head is cheaper, but it still needs a mixer and a round trip to the CPU in every pass, and every row it stops by mistake costs a token. Too little is left to build it, so the idea is dropped.
