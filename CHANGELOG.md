@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+Faster replies on the iPhone Duo with the same tokens. The speeds below were measured on December 21 and 22, before the code cleanup in this release, and have not been measured again since. On December 31, 28 replies on the iPhone Duo matched serial decoding exactly.
+
 ### Changed
 - **Expert cache on A20 Pro:** The automatic 35B profile with six-bit dense weights and `8192` context grows the expert cache from `4096` to as much as `4608 MiB` after the first token. Six matched four-reply conversations on the physical iPhone Duo finished 6.15% sooner with identical tokens.
 - **GPU and CPU handoff on A20 Pro:** The CPU polls a shared event for finished commands, and the next layer is submitted before its expert reads finish. Eight matched conversations on the physical iPhone Duo all finished sooner, by about 3%, with identical tokens.
