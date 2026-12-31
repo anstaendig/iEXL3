@@ -384,8 +384,9 @@ def reuse(rows, minimum=3):
         bits = row.get("residentBits", 4)
         check(("residentBits" in row) == ("residentBits" in anchor) and type(bits) is int and
               bits == LAB_IEXL3[anchor["profile"]][1], "Wrong session precision")
+        fixed_cache = () if startup else ("cacheMiB", "actualCacheBytes")
         for field in ("hardware", "platform", "simulator", "operatingSystem", "build", "transferHash",
-                      "profile", "cacheMiB", "actualCacheBytes", "restSeconds"):
+                      "profile", *fixed_cache, "restSeconds"):
             check(row[field] == anchor[field], "Mixed "+field)
         counts(row, "round", "index", "restSeconds", "tokens", "generated", "misses", "readBytes", "footprintBytes",
                "actualCacheBytes", "cacheMiB", "reductions")
@@ -428,7 +429,9 @@ def reuse(rows, minimum=3):
 
     summary = {key: ({mode: report(group) for mode, group in item.items()} if startup else report(item))
                for key, item in samples.items()}
-    return dict(task=anchor["task"], hardware=anchor["hardware"], cache_mib=anchor["cacheMiB"], rounds=rounds,
+    sizes = {str(size): sum(r["cacheMiB"] == size for r in rows) for size in sorted({r["cacheMiB"] for r in rows})}
+    return dict(task=anchor["task"], hardware=anchor["hardware"], rounds=rounds,
+                **(dict(cache_mib=4096, cache_sizes=sizes) if startup else dict(cache_mib=anchor["cacheMiB"])),
                 **(timing or {"rest_seconds": anchor["restSeconds"]}),
                 transfer_hash=anchor["transferHash"], build=anchor["build"], os=anchor["operatingSystem"],
                 fair_trials=sum("fair" in (r["thermalStart"],r["thermalEnd"]) for r in rows),

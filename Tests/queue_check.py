@@ -174,7 +174,8 @@ for budget in (4096, 4352, 4608, 4480, 4864):
     measured = [dict(t, cacheMiB=budget, actualCacheBytes=(budget << 20) - 800000,
                      startup=dict(t["startup"], cacheBudgetBytes=budget << 20)) for t in startup]
     if budget in (4096, 4352, 4608):
-        assert verify_turns.reuse(measured)["cache_mib"] == budget
+        assert verify_turns.reuse(measured)["cache_sizes"] == {str(budget): 27}
+        assert verify_turns.reuse(measured[:1]+startup[1:])["cache_mib"] == 4096
         rejects(verify_turns.reuse, [dict(t, startup=dict(t["startup"], cacheBudgetBytes=(budget << 20) + 1))
                                      for t in measured])
     else:

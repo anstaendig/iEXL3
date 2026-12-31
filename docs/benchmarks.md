@@ -143,7 +143,7 @@ python3 -B Benchmarks/duo_run.py .research/duo --launch reuse --cache 4096 --bal
 python3 -B Benchmarks/duo_run.py .research/duo --launch startup --rest 30 --minutes 15
 ```
 
-- **Startup** follows RillApp's `SessionPreparation` path, comparing opening at Send (serial vs. automatic prediction) against preparing a fresh session two seconds before Send with expert preloading enabled.
+- **Startup** follows RillApp's `SessionPreparation` path, comparing opening at Send (serial vs. automatic prediction) against preparing a fresh session two seconds before Send with expert preloading enabled. The expert cache may grow in some trials and not in others, depending on free memory. The report counts the trials at each size.
 - **Languages** runs one 128-token reply per language in Chinese, Japanese, Russian, Spanish, Finnish and Arabic, verifying prompt hashes and exact output across prediction modes and rounds.
 - **Reuse** rotates four independent sessions against one session reset across four prompts, comparing reply hashes and separating first opens from matched fresh vs. reset trials.
 - **Prefill** runs the 627- and 3,652-token prompts in a 4,096-token context with a 1,024-row batch and prediction off, hashing the final FP32 vocabulary vector after timing.

@@ -3329,3 +3329,26 @@ Every idea in the queue has its own switch in one test build. Before timing, eac
 
 All 224 replies matched, with 13,358 draws. Before a setting is kept, it also gets the checks it still lacks.
 
+### Release check of 0.1.0
+
+Raw records: [duo-a20-release.jsonl](../Benchmarks/results/duo-a20-release.jsonl).
+
+This is the exact engine published as 0.1.0, in iEXL3 Lab, with the automatic settings: 8,192-token context, six-bit dense weights and 4,096 MiB of expert cache at the start. Each value is the median of three trials after 30 seconds of rest. Prepared trials open the model two seconds before Send.
+
+| Prompt | Mode | First token | Whole reply | Decode |
+| --- | --- | ---: | ---: | ---: |
+| Code, 52 tokens | Serial | 3.09 s | 7.88 s | 26.5 tok/s |
+| | Automatic | 2.62 s | 5.29 s | 47.2 tok/s |
+| | Prepared | 1.41 s | 4.15 s | 46.6 tok/s |
+| Writing, 51 tokens | Serial | 3.02 s | 7.46 s | 28.5 tok/s |
+| | Automatic | 2.69 s | 6.05 s | 37.8 tok/s |
+| | Prepared | 1.33 s | 4.69 s | 37.9 tok/s |
+| 3,652 tokens | Serial | 9.84 s | 10.88 s | 21.0 tok/s |
+| | Automatic | 10.05 s | 10.93 s | 26.1 tok/s |
+| | Prepared | 8.99 s | 9.88 s | 25.9 tok/s |
+
+All 27 replies matched in every mode. The first two replies are 128 tokens long and the third is 24.
+
+The cache grew to 4,608 MiB in 15 trials and stayed at 4,096 MiB in 12. Growth waits for free memory and tries again every two seconds, so a short reply can end first. The six long-prompt trials with drafting never got the larger cache, while two of the three serial ones did.
+
+**A correction to the method.** The runs in experiments 2081–2091 asked for a fixed 4,096 MiB cache and a 4,096-token context. That turns cache growth off, and RillApp does not use those settings. The matches with the serial engine still count. The pass times and miss counts describe the smaller cache. Experiments 2082–2084 and 2090 dropped four ideas on the strength of those traces, so the traces will be repeated with the automatic settings. All later timed runs use them too.
