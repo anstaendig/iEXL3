@@ -3309,3 +3309,23 @@ Each row brings about 25 new experts, however many rows share the pass. So a wid
 
 **Models that draft a whole block.** DSpine2 proposes seven tokens in one step, and its authors report 4.02 kept tokens per pass. On this phone such a pass takes about 125 ms before any time for the draft model. That is 31 ms per kept token. The built-in head already needs just 23–28 ms. If the drafter always knew how many tokens to send, a five-row pass would take about 89 ms, or 22 ms per token, and running the draft model would use up that margin. It would also need 200 MB or more of memory. The idea is dropped, and with it the plan to run a draft model on the Neural Engine.
 
+### Checking the new settings against the serial engine
+
+Raw records: [duo-a20-dec31-parity.json](../Benchmarks/results/duo-a20-dec31-parity.json).
+
+Every idea in the queue has its own switch in one test build. Before timing, each switch ran whole conversations on the Duo against the serial engine. The check covers the score of every vocabulary entry, the token IDs and the random state after each draw.
+
+| Settings | Checked on |
+| --- | --- |
+| Current engine | Code, writing, code edits, 627 and 3,652-token prompts |
+| Finish the last token first | Code, writing and both long prompts |
+| Shared expert as its own command, earlier forecasts, longer forecasts, more forecast slots, stopping or keeping wrong forecasts, split reads, higher read priority, larger early loading in both orders | Code and writing |
+| Blocks of up to eight rows | Code, code edits and the 627-token prompt |
+| Calibrated drafting rule with four and eight rows | Code, writing and code edits |
+| Copied drafts, with four and eight rows | Code and code edits |
+| Late lexical reads | Code and both long prompts |
+| Forecasts during short prompts | Code and the 627-token prompt |
+| Fewer forecasts, cache refill, blocks of up to five rows | Code |
+
+All 224 replies matched, with 13,358 draws. Before a setting is kept, it also gets the checks it still lacks.
+
