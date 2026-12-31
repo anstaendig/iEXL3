@@ -3384,3 +3384,28 @@ About 2,100 lines left the engine on December 28, after its speed had been measu
 Each value covers four conversations per workload, and all tokens matched. The cleanup did not slow the engine. The older engine shows the same later follow-ups as the current one, so the difference from December 22 lies in the test app or in the state of the phone.
 
 **Rare long waits.** Eight of these 48 follow-ups took 0.7–1.8 s to show their first word, in both versions. Two came from one conversation in which the phone ran short of memory and the engine returned its extra cache. The other six are unexplained. They came within minutes of installing the app, and only 2 of the 24 follow-ups with typing preparation in the longer test took more than 0.7 s.
+
+### The traces repeated with the settings RillApp uses
+
+Raw records: [duo-a20-dec31-auto.json](../Benchmarks/results/duo-a20-dec31-auto.json).
+
+These are the traces from experiments 2081–2084 and 2089–2090 again, now with the automatic settings. The cache grew in seven of the eight conversations, to 4,608 MiB in six and to 4,352 MiB in one.
+
+| Conversation | Pass, fixed 4,096 MiB | Pass, automatic | Waiting for reads, automatic |
+| --- | ---: | ---: | ---: |
+| Code | 58.0 ms | 53.5 ms | 9.1 ms |
+| Writing | 42.8 ms | 43.0 ms | 4.1 ms |
+| 627-token prompt | 47.6 ms | 44.3 ms | 4.8 ms |
+| 3,652-token prompt | 51.4 ms | 52.6 ms | 8.1 ms |
+
+The cache did not grow after the longest prompt, so that conversation is a plain repeat.
+
+**The four dropped ideas stay dropped.**
+
+- Layers without reads leave 0.10–0.18 ms of idle time per pass, apart from the growth stall below. Submitting a whole pass at once still has nothing to win.
+- The draft head’s second choice was right for 10–34% of drafts, depending on confidence. Before it was 10–33%.
+- The engine rejected the same 149 of 965 rows.
+- A pass now costs 24.7 ms, plus 6.6 ms per row, plus 0.23 ms per missed expert. An eight-row pass takes 113 ms instead of 125 ms. At 4.02 kept tokens that is 28 ms per token before any time for a draft model, against 21–29 ms for the built-in head.
+
+**Growing the cache stalls the first pass.** The added 256–512 MiB is empty memory that the GPU has never used. iOS prepares it when the first command needs it, and the GPU waits. In five of seven conversations this left one gap of 17–56 ms right after the first word. With a fixed cache the longest gap in a first pass was 2–8 ms, apart from one 149 ms wait for the draft head. The pages could be prepared in the background and used from a later pass. A switch for that is built.
+
