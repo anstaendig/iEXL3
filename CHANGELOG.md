@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-02
+
 ### Changed
 - **Early expert preloading on Qwen4-35B-A3B:** `SessionPreparation` now preloads up to 3,800 experts (instead of 960) while the user types before the first message, following a ranked order learned across 20 prompts after the initial 960 `OpeningOrder` entries, and protects later layers’ staged experts during the first prompt. Across 12 matched two-reply conversations on the physical iPhone Duo with 6 s lead time, time to first word fell 31.9% (code 1.47 to 0.97 s, writing 1.40 to 0.79 s, 627-token prompt 3.80 to 3.32 s) and total conversation time fell 11.7% (11 of 12 pairs ahead), with 35.0% fewer cache misses and identical tokens. In the 2-second prepared startup check on the Duo, first-token latency fell from 1.41 to 0.69 s on code and from 1.33 to 0.56 s on writing with 3,440–3,616 preloaded experts. Preloading still stops within 16 experts if the user sends earlier.
 
