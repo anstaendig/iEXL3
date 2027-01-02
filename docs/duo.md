@@ -3409,3 +3409,34 @@ The cache did not grow after the longest prompt, so that conversation is a plain
 
 **Growing the cache stalls the first pass.** The added 256–512 MiB is empty memory that the GPU has never used. iOS prepares it when the first command needs it, and the GPU waits. In five of seven conversations this left one gap of 17–56 ms right after the first word. With a fixed cache the longest gap in a first pass was 2–8 ms, apart from one 149 ms wait for the draft head. The pages could be prepared in the background and used from a later pass. A switch for that is built.
 
+### Draft depth and calibrated thresholds
+
+Raw records: [duo-a20-jan02-depth.json](../Benchmarks/results/duo-a20-jan02-depth.json).
+
+This comparison tests longer verification blocks and the calibrated drafting rule from experiment 2086 with the automatic settings (8,192-token context, six-bit dense weights, dynamic cache starting at 4,096 MiB) and 30 s rest across four rounds in alternating order on code, writing and code-editing conversations. All 244 replies across the 12 complete blocks produced identical token IDs, answers and RNG states.
+
+The run spanned four app launches (`screen-depth3` through `screen-depth6`) because of an interrupted run, a pause and an early exit. The first trial of `screen-depth4` and `screen-depth5` paid a cold open (3.83 s and 4.23 s); excluding those two cold `current` anchors leaves 10 warm same-cache pairs for `charged` and `charged-four` and 9 for `eight`.
+
+| Arm | Workload | Same-cache pairs | Decode change | Full change | Faster full |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Calibrated, 4 rows (`charged-four`) | Code | 4 | +0.89% ± 0.4 | +0.47% ± 0.3 | 1 of 4 |
+| | Writing | 3 | +3.13% ± 0.6 | +2.27% ± 0.5 | 0 of 3 |
+| | Editing | 3 | +1.20% ± 1.0 | +0.62% ± 0.5 | 1 of 3 |
+| | Combined | 10 | +1.65% ± 0.5 | +1.05% ± 0.3 | 2 of 10 |
+| Current thresholds, 8 rows (`eight`) | Code | 3 | +3.54% ± 0.1 | +2.43% ± 0.4 | 0 of 3 |
+| | Writing | 3 | +0.44% ± 0.7 | +2.63% ± 2.1 | 1 of 3 |
+| | Editing | 3 | −6.33% ± 0.7 | −4.35% ± 0.8 | 3 of 3 |
+| | Combined | 9 | −0.87% ± 1.5 | +0.18% ± 1.3 | 4 of 9 |
+| Calibrated, 8 rows (`charged`) | Code | 3 | −1.31% ± 0.8 | −0.89% ± 0.7 | 2 of 3 |
+| | Writing | 3 | +1.60% ± 0.2 | +1.06% ± 0.1 | 0 of 3 |
+| | Editing | 4 | −6.82% ± 1.0 | −4.56% ± 0.7 | 4 of 4 |
+| | Combined | 10 | −2.71% ± 1.3 | −1.80% ± 0.9 | 6 of 10 |
+
+**Why each arm behaved this way.** At 4,607 MiB cache:
+
+- **Calibrated first-draft gate is too strict on writing.** Both `charged-four` and `charged` filtered 41 first drafts per writing conversation against 16 for `current`, saving only 53 misses while adding serial passes. That cost +3.13% decode at four rows and +1.60% at eight.
+- **Unmodified eight-row thresholds over-draft on code.** `eight` proposed 212 tokens instead of 167 and added 325 misses (9,651 vs 9,326), costing +3.54% decode.
+- **Eight-row verification wins cleanly on predictable text.** On editing, both `charged` (−6.82% decode, −4.56% full, 4 of 4) and `eight` (−6.33% decode, −4.35% full, 3 of 3) gained substantially, and `charged` also trimmed code by 1.31% decode with no extra misses.
+
+Drop `charged-four` and unmodified `eight`. Do not ship `charged` as-is because of the writing regression; if revisited, keep today’s thresholds for rows 1–4 and gate only rows 5–8 (or copied drafts) on high confidence.
+
