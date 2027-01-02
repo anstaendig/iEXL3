@@ -3473,3 +3473,23 @@ Raw records: [duo-a20-jan02-fill.json](../Benchmarks/results/duo-a20-jan02-fill.
 
 Mean first-word latency fell from 1.470 to 0.967 s on code, from 1.396 to 0.793 s on writing and from 3.797 to 3.318 s on `corpus-1` with 3,800 learned experts. Both trial orders agreed (even rounds −12.6% full, 6 of 6; odd rounds −10.8% full, 5 of 6). 3,800 beat 4,150 on code, writing and combined time while leaving headroom for initial misses without thrashing. Keep 3,800 experts in the learned order with first-prompt layer protection; the first 960 still follow `OpeningOrder`, and `stagePrefix` checks cancellation every 16 experts so an early Send returns immediately.
 
+### Release check of 0.1.1
+
+Raw records: [duo-a20-release.jsonl](../Benchmarks/results/duo-a20-release.jsonl).
+
+This is the startup suite on commit `fe24f17` with the automatic settings (8,192-token context, six-bit dense weights, dynamic cache starting at 4,096 MiB) and 30 s rest. Each value is the median of three nominal trials; prepared trials open the model two seconds before Send.
+
+| Prompt | Mode | First token | Whole reply | Decode | Early experts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Code, 52 tokens | Serial | 2.79 s | 7.50 s | 27.0 tok/s | 0 |
+| | Automatic | 2.45 s | 5.11 s | 47.9 tok/s | 0 |
+| | Prepared | 0.69 s | 3.37 s | 47.6 tok/s | 3,616 |
+| Writing, 51 tokens | Serial | 2.61 s | 7.12 s | 28.2 tok/s | 0 |
+| | Automatic | 2.33 s | 5.65 s | 38.2 tok/s | 0 |
+| | Prepared | 0.56 s | 3.86 s | 38.4 tok/s | 3,520 |
+| 3,652 tokens | Serial | 9.41 s | 10.50 s | 21.0 tok/s | 0 |
+| | Automatic | 9.71 s | 10.61 s | 26.1 tok/s | 0 |
+| | Prepared | 8.82 s | 9.70 s | 26.2 tok/s | 3,440 |
+
+All 27 trials matched serial exactly, ran at nominal temperature, and grew to 4,608 MiB cache. Against the 0.1.0 release check, prepared first-token latency fell from 1.41 to 0.69 s on code (−51%) and from 1.33 to 0.56 s on writing (−58%), with 3,440–3,616 experts loaded within the two-second window and clean handoff on Send (`loadSeconds` 5–6 ms).
+
