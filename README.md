@@ -71,11 +71,11 @@ Tools/                           iOS/host shader compiler, `iEXL3Lab` builder, c
 iEXL3 uses no unsafe build flags and zero third-party dependencies, so an iOS app can consume it directly via SwiftPM + the prebuilt iOS shader release artifact without cloning `iEXL3` side by side:
 
 ```swift
-.package(url: "https://github.com/anstaendig/iEXL3.git", from: "0.1.1")
+.package(url: "https://github.com/anstaendig/iEXL3.git", from: "0.1.2")
 ```
 
 1. Add `.product(name: "iEXL3Kit", package: "iEXL3")` to your app target (this also bundles `Models.json`, `Imports.json`, `Benchmark.json`, and `PrivacyInfo.xcprivacy` in `iEXL3_iEXL3Kit.bundle`).
-2. Download `iEXL3-v0.1.1-ios-shaders.tar.gz` from the [GitHub Release](https://github.com/anstaendig/iEXL3/releases/tag/v0.1.1), verify it against `SHA256SUMS.txt`, and copy `iphoneos/{iEXL3.metallib,IEXL3Tensor.metallib}` for device builds (`iphonesimulator/` for Simulator builds) into your app bundle resources (for example via a Copy/Run Script phase selecting `$(PLATFORM_NAME)/*.metallib`). Building `Shaders/` (`IEXL3_STATIC_35B=1`) and `Accelerators/` (`IEXL3Tensor.metallib`, Metal 4) directly from source also remains supported.
+2. Download `iEXL3-v0.1.2-ios-shaders.tar.gz` from the [GitHub Release](https://github.com/anstaendig/iEXL3/releases/tag/v0.1.2), verify it against `SHA256SUMS.txt`, and copy `iphoneos/{iEXL3.metallib,IEXL3Tensor.metallib}` for device builds (`iphonesimulator/` for Simulator builds) into your app bundle resources (for example via a Copy/Run Script phase selecting `$(PLATFORM_NAME)/*.metallib`). Building `Shaders/` (`IEXL3_STATIC_35B=1`) and `Accelerators/` (`IEXL3Tensor.metallib`, Metal 4) directly from source also remains supported.
 3. Open `Session` with `library: nil` — `iEXL3` automatically loads `Bundle.main/iEXL3.metallib` (falling back to `default.metallib`) and loads `IEXL3Tensor.metallib` beside it on iOS 26+ for Metal 4 cooperative TensorOps prefill:
 
 ```swift
