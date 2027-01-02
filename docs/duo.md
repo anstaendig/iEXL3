@@ -3526,3 +3526,23 @@ Six alternating rounds of four-reply code and writing conversations (25 s rest, 
 
 Memory footprint was unchanged (4,834 MiB peak on both arms; `w.guesses` grows by 8 KiB). Both orders improved, follow-up first-token time fell 3.0% ± 1.0% (after −5.4% ± 0.5% in 8 of 8 pairs in experiment 2106), whole conversations finished 2.4% ± 1.5% sooner (5.3% on code, 4 of 4), and misses fell in all 9 of 9 pairs. Keep short-prompt next-layer forecasting and close the prompt scheduling family.
 
+### Release check of 0.1.2
+
+Raw records: [duo-a20-release.jsonl](../Benchmarks/results/duo-a20-release.jsonl).
+
+This is the startup suite on commit `389dd5a` with the automatic settings (8,192-token context, six-bit dense weights, dynamic cache starting at 4,096 MiB) and 30 s rest. Each value is the median of three nominal trials; prepared trials open the model two seconds before Send.
+
+| Prompt | Mode | First token | Whole reply | Decode | Early experts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Code, 52 tokens | Serial | 2.30 s | 6.98 s | 27.1 tok/s | 0 |
+| | Automatic | 2.17 s | 4.84 s | 47.6 tok/s | 0 |
+| | Prepared | 0.58 s | 3.24 s | 47.7 tok/s | 3,552 |
+| Writing, 51 tokens | Serial | 2.23 s | 6.64 s | 28.6 tok/s | 0 |
+| | Automatic | 2.18 s | 5.53 s | 38.2 tok/s | 0 |
+| | Prepared | 0.49 s | 3.84 s | 38.3 tok/s | 3,552 |
+| 3,652 tokens | Serial | 9.54 s | 10.68 s | 21.3 tok/s | 0 |
+| | Automatic | 9.69 s | 10.56 s | 26.1 tok/s | 0 |
+| | Prepared | 8.90 s | 9.78 s | 26.1 tok/s | 3,360 |
+
+All 27 trials matched serial exactly, ran at nominal temperature, and grew to 4,608 MiB cache. Against the 0.1.1 release check, automatic first-token latency fell from 2.45 to 2.17 s on code (−11%) and from 2.33 to 2.18 s on writing (−6%); prepared first-token latency fell further from 0.69 to 0.58 s on code (−16%) and from 0.56 to 0.49 s on writing (−13%).
+

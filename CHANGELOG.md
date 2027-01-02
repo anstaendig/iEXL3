@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Changed
-- **Short-prompt expert forecasting on Qwen4-35B-A3B:** Single-tile text prompts of 16–128 tokens now forecast the next layer’s routes on the GPU and prime up to 48 predicted experts instead of relying on static `PrefillOrder`. Across 9 matched same-cache four-reply conversations in both orders on the physical iPhone Duo on top of `0.1.1`, follow-up first-token time fell 3.0% (5.4% across 8 pairs in the preceding screen), whole conversations finished 2.4% sooner (5.3% on code, 4 of 4 pairs), and cache misses fell in all 9 pairs with identical tokens.
+- **Short-prompt expert forecasting on Qwen4-35B-A3B:** Single-tile text prompts of 16–128 tokens now forecast the next layer’s routes on the GPU and prime up to 48 predicted experts instead of relying on static `PrefillOrder`. Across 9 matched same-cache four-reply conversations in both orders on the physical iPhone Duo on top of `0.1.1`, follow-up first-token time fell 3.0% (5.4% across 8 pairs in the preceding screen), whole conversations finished 2.4% sooner (5.3% on code, 4 of 4 pairs), and cache misses fell in all 9 pairs with identical tokens. In the `0.1.2` Duo startup check, automatic first-token latency fell from 2.45 to 2.17 s on code and 2.33 to 2.18 s on writing, and 2-second prepared first-token latency fell from 0.69 to 0.58 s on code and 0.56 to 0.49 s on writing.
 
 ## [0.1.1] - 2027-01-02
 
