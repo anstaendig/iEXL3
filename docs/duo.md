@@ -3493,3 +3493,20 @@ This is the startup suite on commit `fe24f17` with the automatic settings (8,192
 
 All 27 trials matched serial exactly, ran at nominal temperature, and grew to 4,608 MiB cache. Against the 0.1.0 release check, prepared first-token latency fell from 1.41 to 0.69 s on code (−51%) and from 1.33 to 0.56 s on writing (−58%), with 3,440–3,616 experts loaded within the two-second window and clean handoff on Send (`loadSeconds` 5–6 ms).
 
+### Prompt scheduling and input reads on 0.1.1
+
+Raw records: [duo-a20-jan02-openings.json](../Benchmarks/results/duo-a20-jan02-openings.json).
+
+This screen compares three prompt-phase changes directly on top of the 0.1.1 baseline (3,800 learned preloaded experts with first-prompt layer protection): finishing the last token first in the last layer (`tail=1`), deferring prompt lexical reads until after submitting the first route (`defer=1`), and forecasting next-layer experts during 16–128-token prompts (`ahead=48`). It ran two alternating rounds of two-reply conversations across code, writing, 627 tokens (`corpus-1`) and 3,652 tokens (`corpus-6`) with 5 s lead time and 25 s rest after a short warm-up trial. All 40 timed trials ran at nominal temperature and all 80 replies matched across arms.
+
+| Arm | Pairs | Opening first word | Follow-up first word | Decode | Whole conversation | Faster full |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Defer lexical reads (`defer=1`) | 8 | +1.78% ± 4.5% | −0.61% ± 1.6% | +0.14% ± 0.4% | +0.73% ± 1.4% | 3 of 8 |
+| Last token first (`tail=1`) | 8 | +1.52% ± 4.7% | −1.85% ± 1.3% | −0.55% ± 0.5% | −0.60% ± 1.4% | 4 of 8 |
+| Forecast short prompts (`ahead=48`) | 8 | +3.77% ± 5.0% | −5.44% ± 0.5% | −0.82% ± 0.3% | +1.25% ± 1.8% | 3 of 8 |
+
+**Results by arm:**
+- **`defer=1` (drop):** Slower overall (+0.73% full, +0.69% in 5 same-cache pairs) and slower on the 3,652-token prompt where lexical reads are largest (+4.31% opening, +3.74% full, 0 of 2 ahead). Closes the prompt input reads family.
+- **`tail=1` (drop):** Indistinguishable from noise overall (−0.60% ± 1.4% full; +0.12% ± 1.7% in 4 same-cache pairs, 2 of 4 ahead).
+- **`ahead=48` (confirm):** Only runs on 16–128-token prompts, so the 627- and 3,652-token opening times are unaffected controls. On follow-ups (all 16–128 tokens), it improved all 8 of 8 pairs by −5.44% ± 0.5% (−5.05% ± 0.5% in 6 same-cache pairs) and reduced decode by −0.82% ± 0.3% (7 of 8). On 51–52-token opening prompts, useful forecast reads jumped 35–65% (code 707 → 1,165, writing 764 → 1,034) and code finished 4.0% sooner (2 of 2). Run a dedicated matched four-reply confirmation on short prompts.
+
