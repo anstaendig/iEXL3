@@ -2,6 +2,7 @@
 #include "Resident.hpp"
 #include "PrefillOrder.hpp"
 #include "OpeningOrder.hpp"
+#include "LearnedOrder.hpp"
 #include <dispatch/dispatch.h>
 #include <numeric>
 
@@ -57,7 +58,7 @@ void SlotMap::clear() noexcept {
     }
     pinnedCount=0;
     protectFrom=Invalid;
-    recordFirst=protectEarlier=false;
+    recordFirst=protectEarlier=staged=false;
     previousBatch=0;
     now=tokBase=lastBatch=opClock=0;
     lastLayer=Invalid;
@@ -74,7 +75,8 @@ void SlotMap::beginLayer(u32 layer,u32 batch,bool sameLayerTile) noexcept {
         tokBase+=lastBatch;
         recordFirst=trackPrompts && layer==0 && batch>=16 && batch<192;
         if(recordFirst)first.reset();
-        protectFrom=recordFirst && lastBatch>0 && lastBatch<=IEXL3_MAX_BLOCK ? perLayer : Invalid;
+        protectFrom=(recordFirst && lastBatch>0 && lastBatch<=IEXL3_MAX_BLOCK) || (staged && batch>=16) ? perLayer : Invalid;
+        staged=false;
         protectEarlier=false;
         if(protectFrom!=Invalid)
             for(size_t key=0;key<mapping.size();++key)beforePrompt[key]=mapping[key]!=Invalid;
@@ -395,7 +397,7 @@ void Pager::forecast(u32 layer,const Route *guesses,u32 batch) {
         });
     }
 }
-bool Pager::readReserved(const Reservation *jobs,u32 count,bool protect) {
+bool Pager::readReserved(const Reservation *jobs,u32 count,bool protect,bool speculative) {
     if(!count)return true;
     std::atomic<bool> failed=false;
     auto load=[&](size_t i) {
@@ -412,7 +414,7 @@ bool Pager::readReserved(const Reservation *jobs,u32 count,bool protect) {
         return false;
     }
     for(u32 j=0;j<count;++j) {
-        if(protect)map->release(jobs[j].slot,true);
+        if(protect && !speculative)map->release(jobs[j].slot,true);
         else map->releaseSpeculative(jobs[j].slot);
     }
     return true;
@@ -422,22 +424,34 @@ u32 Pager::stagePrefix(const std::function<bool(u32,u32)> &stop) try {
     require(!trace,"Opening reads are incompatible with cache replay");
     require(!anyActive(),"Outstanding reads before the first prompt");
     if(!model.config.legacy())return 0;
-    constexpr u32 ranks=24, wave=16;
+    constexpr u32 ranks=24, wave=16, fill=3800;
     static_assert(std::size(OpeningOrder)==Layers && std::size(OpeningOrder[0])>=ranks);
-    const u32 n=std::min({(capacity-poolSize)/2,ranks*model.config.layers,u32((1ull<<30)/stride)});
+    const u32 usual=std::min({(capacity-poolSize)/2,ranks*model.config.layers,u32((1ull<<30)/stride)});
+    const u32 headroom=capacity>poolSize+64 ? capacity-poolSize-64 : usual;
+    std::vector<u32> order;
+    order.reserve(Layers*Experts);
+    std::vector<bool> seen(Layers*Experts);
+    const auto add=[&](u32 key) { if(key<seen.size() && !seen[key]) { seen[key]=true; order.push_back(key); } };
+    for(u32 j=0;j<usual;++j)add((j%Layers)*Experts+OpeningOrder[j%Layers][j/Layers]);
+    if(fill>usual) {
+        for(u32 key : LearnedOrder)add(key);
+        for(u32 rank=0;rank<std::size(PrefillOrder[0]);++rank)
+            for(u32 layer=0;layer<Layers;++layer)add(layer*Experts+PrefillOrder[layer][rank]);
+    }
+    const u32 n=std::min({std::max(usual,std::min(fill,headroom)),u32(order.size())});
+    map->staged=true;
     u32 loaded=0;
     while(loaded<n && !stop(loaded,n)) {
         const u32 count=std::min(wave,n-loaded);
         Reservation jobs[wave];
         for(u32 j=0;j<count;j++) {
-            const u32 pos=loaded+j, layer=pos%model.config.layers, rank=pos/model.config.layers;
-            const u32 key=layer*model.config.experts+OpeningOrder[layer][rank];
+            const u32 key=order[loaded+j];
             require(!map->resident(key),"Duplicate opening expert");
             jobs[j]={map->reserve(key),key};
             bytes+=model.experts[key].ioBytes;
         }
 
-        if(!readReserved(jobs,count,true))return 0;
+        if(!readReserved(jobs,count,true,loaded>=usual))return 0;
         loaded+=count;
     }
     return loaded;

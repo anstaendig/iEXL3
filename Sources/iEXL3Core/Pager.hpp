@@ -35,6 +35,7 @@ class SlotMap {
     float decayed(const History &h,u32 pos) const noexcept;
     void unpin(Slot &s,float freq,u32 pos);
 public:
+    bool staged=false;
     explicit SlotMap(u32 count,u32 keys=Layers*Experts,u32 width=Experts,bool reuse=false);
     SlotMap(u32 count,const ModelConfig &c,bool reuse) : SlotMap(count,c.layers*c.experts,c.experts,reuse && c.legacy()) {}
     bool reusesPrompts() const noexcept { return trackPrompts; }
@@ -117,7 +118,7 @@ class Pager {
     void read(u32 id,u32 slot) const;
     struct Reservation { u32 slot,key; };
     u32 reservePrefill(SlotMap &cache,u32 layer,u32 batch,Reservation *jobs) const;
-    bool readReserved(const Reservation *jobs,u32 count,bool protect);
+    bool readReserved(const Reservation *jobs,u32 count,bool protect,bool speculative=false);
 public:
     void finishReads();
     u64 hits=0, misses=0, bytes=0, forecasts=0, saved=0;

@@ -3456,3 +3456,20 @@ Experiment 2095 showed a 17–56 ms GPU gap in the first pass after the first wo
 
 The cache grew in all 24 timed runs, and adopting the prepared banks took 0.3 ms at the median, but requesting residency concurrently on a background queue contended with the first pass’s GPU work and widened the stall instead of hiding it. Drop background growth.
 
+### Filling the expert cache before the first Send
+
+Raw records: [duo-a20-jan02-fill.json](../Benchmarks/results/duo-a20-jan02-fill.json).
+
+`SessionPreparation` previously preloaded up to 960 experts while the user typed. This study compares that baseline against 3,200 experts in `PrefillOrder` (`fill`), 3,800 experts in the order learned from 20 prompts in experiment 2087 (`learned`) and 4,150 experts in the learned order (`learned-most`), all protecting later layers’ staged experts during the first prompt (`batch >= 16`). It ran four alternating rounds across code, writing and the 627-token prompt (`corpus-1`) with automatic settings, 30 s rest and 6 s lead time before the first Send. All 60 trials ran at nominal temperature and all 120 replies matched across arms.
+
+| Arm | Workload | Pairs | First word | Decode | Whole conversation | Faster full | Misses |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3,200, `PrefillOrder` (`fill`) | Combined | 12 | −14.2% ± 4.0% | −0.3% ± 0.4% | −5.8% ± 1.6% | 10 of 12 | −20.7% |
+| 3,800, learned (`learned`) | Code | 4 | −34.6% ± 7.0% | −1.5% ± 0.2% | −12.9% ± 1.8% | 4 of 4 | −32.0% |
+| | Writing | 4 | −44.4% ± 11.8% | −1.5% ± 0.3% | −14.8% ± 2.6% | 4 of 4 | −40.5% |
+| | 627 tokens (`corpus-1`) | 4 | −13.1% ± 6.2% | −0.1% ± 0.5% | −7.2% ± 3.4% | 3 of 4 | −32.2% |
+| | Combined | 12 | −31.9% ± 7.2% | −1.0% ± 0.3% | −11.7% ± 1.8% | 11 of 12 | −35.0% |
+| 4,150, learned (`learned-most`) | Combined | 12 | −27.8% ± 6.2% | −0.4% ± 0.3% | −10.1% ± 1.5% | 12 of 12 | −36.0% |
+
+Mean first-word latency fell from 1.470 to 0.967 s on code, from 1.396 to 0.793 s on writing and from 3.797 to 3.318 s on `corpus-1` with 3,800 learned experts. Both trial orders agreed (even rounds −12.6% full, 6 of 6; odd rounds −10.8% full, 5 of 6). 3,800 beat 4,150 on code, writing and combined time while leaving headroom for initial misses without thrashing. Keep 3,800 experts in the learned order with first-prompt layer protection; the first 960 still follow `OpeningOrder`, and `stagePrefix` checks cancellation every 16 experts so an early Send returns immediately.
+
