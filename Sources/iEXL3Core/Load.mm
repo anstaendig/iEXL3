@@ -45,7 +45,7 @@ void Workspace::allocate(GPU &gpu,u32 batch,u32 context,bool allLogits) {
     idx=buf(640); score=buf((context+3)/4); selected=buf(512);
     const size_t partialWidth=c.attentionHeads*258;
     partial=batch>=128 ? scratch(mixed,partialWidth) : gpu.buffer(128*partialWidth*4);
-    guesses=gpu.buffer(2*IEXL3_MAX_BLOCK*Active*sizeof(Route));
+    guesses=gpu.buffer(std::max<size_t>(2*IEXL3_MAX_BLOCK,std::min(batch,128u))*Active*sizeof(Route));
     router=buf(gpu.config.experts); routes=buf(c.active*2); sharedGate=buf(1);
     gate=buf(gpu.config.ff); up=buf(gpu.config.ff); shared=buf(gpu.config.hidden);
     const u32 rows=allLogits || batch<=IEXL3_MAX_BLOCK ? std::min(batch,16u) : 1;

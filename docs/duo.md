@@ -3510,3 +3510,19 @@ This screen compares three prompt-phase changes directly on top of the 0.1.1 bas
 - **`tail=1` (drop):** Indistinguishable from noise overall (−0.60% ± 1.4% full; +0.12% ± 1.7% in 4 same-cache pairs, 2 of 4 ahead).
 - **`ahead=48` (confirm):** Only runs on 16–128-token prompts, so the 627- and 3,652-token opening times are unaffected controls. On follow-ups (all 16–128 tokens), it improved all 8 of 8 pairs by −5.44% ± 0.5% (−5.05% ± 0.5% in 6 same-cache pairs) and reduced decode by −0.82% ± 0.3% (7 of 8). On 51–52-token opening prompts, useful forecast reads jumped 35–65% (code 707 → 1,165, writing 764 → 1,034) and code finished 4.0% sooner (2 of 2). Run a dedicated matched four-reply confirmation on short prompts.
 
+### Forecasting next-layer experts during short prompts
+
+Raw records: [duo-a20-jan02-ahead.json](../Benchmarks/results/duo-a20-jan02-ahead.json).
+
+Six alternating rounds of four-reply code and writing conversations (25 s rest, 5 s lead, automatic settings on top of 0.1.1) compare static `PrefillOrder` priming against forecasting layer `i+1` routes from layer `i` during single-tile prompts of 16–128 tokens and reading up to 48 predicted experts above score 0.79 (`ahead=48`). Preceded by a scored serial parity check on writing (208 target draws, all matching); all 108 replies matched across arms. One `current` trial heated to fair and was automatically retried at nominal temperature. Three pairs differed in whether the cache grew to 4,608 MiB, leaving nine same-cache nominal pairs (4 code, 5 writing).
+
+| Scope (same-cache nominal pairs) | Pairs | Opening first word | Follow-ups | Decode | Whole conversation | Faster full | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Code | 4 | −27.8% ± 11.4% | −4.11% ± 0.4% | −0.48% ± 0.4% | −5.26% ± 1.9% | 4 of 4 | −1.17% (4/4) |
+| Writing | 5 | +3.9% ± 10.1% | −2.03% ± 1.7% | −0.35% ± 0.5% | −0.01% ± 1.6% | 3 of 5 | −0.21% (5/5) |
+| Even rounds (current first) | 5 | −13.3% ± 12.5% | −3.18% ± 1.1% | −0.33% ± 0.3% | −2.70% ± 2.0% | 4 of 5 | −0.79% (5/5) |
+| Odd rounds (ahead first) | 4 | −9.5% ± 16.8% | −2.68% ± 1.9% | −0.50% ± 0.6% | −1.98% ± 2.6% | 3 of 4 | −0.45% (4/4) |
+| **Combined** | **9** | **−11.6% ± 9.5%** | **−2.96% ± 1.0%** | **−0.41% ± 0.3%** | **−2.38% ± 1.5%** | **7 of 9** | **−0.64% (9/9)** |
+
+Memory footprint was unchanged (4,834 MiB peak on both arms; `w.guesses` grows by 8 KiB). Both orders improved, follow-up first-token time fell 3.0% ± 1.0% (after −5.4% ± 0.5% in 8 of 8 pairs in experiment 2106), whole conversations finished 2.4% ± 1.5% sooner (5.3% on code, 4 of 4), and misses fell in all 9 of 9 pairs. Keep short-prompt next-layer forecasting and close the prompt scheduling family.
+

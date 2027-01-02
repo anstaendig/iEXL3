@@ -124,6 +124,7 @@ class Engine {
     void remember(u32 committed);
     void mix(const Mixer &mix, u32 n, bool last=false,Buffer destination=nil);
     void predict(u32 layer,u32 batch);
+    void predictPrompt(u32 layer,u32 rows);
     void ple(const Run &p);
     void recurrent(Recurrent &r,const Run &p);
     void attention(const Attention &a,Run p,bool keysOnly=false);

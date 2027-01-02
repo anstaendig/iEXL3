@@ -144,6 +144,12 @@ void Engine::predict(u32 layer,u32 batch) {
     gpu.launch("forecast_routes",grid(batch),256,w.router,Binding{w.guesses,offset},
                ForecastIndex{layer,forecastRows},forecastHistory,forecastPending);
 }
+void Engine::predictPrompt(u32 layer,u32 rows) {
+    const auto &candidate=layers[layer];
+    mix(candidate.mlp,rows,true,w.result);
+    candidate.router(gpu,w.result,w.router,rows);
+    gpu.launch("route_top8",grid(rows),32,w.router,w.guesses);
+}
 void Engine::pipelined(const Run &p,LateRow *late) {
 
     route(0,p);
@@ -341,6 +347,7 @@ u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,
 
     std::unique_ptr<Pager::Window> window;
     if(count>1 || rows>=128)window=std::make_unique<Pager::Window>(*pager,rows);
+    const bool guessing=overlap && gpu.config.legacy() && count==1 && rows>=16 && rows<=128 && !vision && !verifying;
     PromptCommands commands[2];
     auto drain=[&](){ commands[0].drain(gpu); commands[1].drain(gpu); };
     for(u32 i=0;i<gpu.config.layers;i++)for(u32 part=0;part<count;part++) @autoreleasepool {
@@ -361,9 +368,16 @@ u32 Engine::tile(const u32 *ids,u32 rows,float *out,bool all,Observer &observer,
             if(!i)embed(ids,offset,n);
             if((!i && !part) || (finalLayer && part))gpu.begin();
             route(i,p);
+            const Route *guesses=guessing && i ? static_cast<const Route *>(w.guesses.contents) : nullptr;
+            std::array<Route,128*Active> known;
+            if(guesses) {
+                std::copy_n(guesses,size_t(n)*Active,known.data());
+                guesses=known.data();
+            }
+            if(guessing && !finalLayer)predictPrompt(i+1,n);
             if(overlap) {
                 Command routing=gpu.commit();
-                try { if(!part)primed=pager->prime(i,n); }
+                try { if(!part)primed=pager->prime(i,n,guesses); }
                 catch(...) { [routing waitUntilCompleted]; throw; }
                 gpu.wait(routing);
                 drain();

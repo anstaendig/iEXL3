@@ -117,7 +117,7 @@ class Pager {
     }
     void read(u32 id,u32 slot) const;
     struct Reservation { u32 slot,key; };
-    u32 reservePrefill(SlotMap &cache,u32 layer,u32 batch,Reservation *jobs) const;
+    u32 reservePrefill(SlotMap &cache,u32 layer,u32 batch,Reservation *jobs,const Route *guesses=nullptr) const;
     bool readReserved(const Reservation *jobs,u32 count,bool protect,bool speculative=false);
 public:
     void finishReads();
@@ -143,7 +143,7 @@ public:
         void finish();
     };
     using Primed = std::bitset<Experts>;
-    Primed prime(u32 layer,u32 batch);
+    Primed prime(u32 layer,u32 batch,const Route *guesses=nullptr);
     void forecast(u32 layer,const Route *guesses,u32 batch);
     void prepare(u32 layer, const Route *routes, u32 batch,
                  const Submit &submit={},const Primed *primed=nullptr,bool cachedSubmitted=false,Window *window=nullptr);

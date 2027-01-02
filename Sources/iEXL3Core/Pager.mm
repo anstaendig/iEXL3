@@ -460,7 +460,28 @@ u32 Pager::stagePrefix(const std::function<bool(u32,u32)> &stop) try {
     throw;
 }
 
-u32 Pager::reservePrefill(SlotMap &cache,u32 layer,u32 batch,Reservation *jobs) const {
+u32 Pager::reservePrefill(SlotMap &cache,u32 layer,u32 batch,Reservation *jobs,const Route *guesses) const {
+    if(guesses) {
+        struct Likely { u32 id; float score; };
+        std::array<Likely,Experts> likely{};
+        for(u32 j=0;j<Experts;++j)likely[j]={j,0.f};
+        for(u32 j=0;j<batch*Active;++j) {
+            const auto g=guesses[j];
+            if(g.id<Experts)likely[g.id].score+=.43f+2.4f*(std::isfinite(g.weight) && g.weight>0.f ? g.weight : 0.f);
+        }
+        std::sort(likely.begin(),likely.end(),[](const Likely &a,const Likely &b) {
+            return a.score!=b.score ? a.score>b.score : a.id<b.id;
+        });
+        u32 count=0;
+        for(const auto &item:likely) {
+            if(count>=48u || item.score<.79f)break;
+            const u32 key=layer*model.config.experts+item.id;
+            if(cache.resident(key))continue;
+            if(layer && !cache.canReserveExcept(layer-1))break;
+            jobs[count++]={cache.reserve(key),key};
+        }
+        return count;
+    }
     const u32 window=rate>6 ? std::min(120u,16+batch/8) : 32+batch/7;
     const u32 limit=std::min({batch/4,window,u32(std::size(PrefillOrder[0]))});
     u32 count=0;
@@ -472,13 +493,13 @@ u32 Pager::reservePrefill(SlotMap &cache,u32 layer,u32 batch,Reservation *jobs) 
     }
     return count;
 }
-Pager::Primed Pager::prime(u32 layer,u32 batch) {
+Pager::Primed Pager::prime(u32 layer,u32 batch,const Route *guesses) {
     if(!model.config.legacy())return {};
     require(layer<model.config.layers && batch>IEXL3_MAX_BLOCK && !anyActive(),"Invalid prefill overlap");
     const double start=timeNow();
     Primed issued;
     std::array<Reservation,Experts> jobs{};
-    const u32 count=reservePrefill(*map,layer,batch,jobs.data());
+    const u32 count=reservePrefill(*map,layer,batch,jobs.data(),guesses);
     for(u32 j=0;j<count;++j) {
         const auto key=jobs[j].key;
         issued.set(key%Experts);
