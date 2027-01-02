@@ -3440,3 +3440,19 @@ The run spanned four app launches (`screen-depth3` through `screen-depth6`) beca
 
 Drop `charged-four` and unmodified `eight`. Do not ship `charged` as-is because of the writing regression; if revisited, keep today’s thresholds for rows 1–4 and gate only rows 5–8 (or copied drafts) on high confidence.
 
+### Preparing added cache memory in the background
+
+Raw records: [duo-a20-jan02-growth.json](../Benchmarks/results/duo-a20-jan02-growth.json).
+
+Experiment 2095 showed a 17–56 ms GPU gap in the first pass after the first word when the expert cache grows. Here, twelve alternating traced pairs across code, writing and editing (two replies each, 20 s rest, automatic settings) compare immediate extension (`current`) against allocating the new banks and calling `[MTLResidencySet requestResidency]` on a background queue before adopting them (`background`, `grow=1`). Two scored trials checked parity against serial decoding first (104 draws, all matching), and all 26 trials finished at nominal temperature with identical outputs across arms.
+
+| Metric | Current | Background (`grow=1`) | Change |
+| --- | ---: | ---: | ---: |
+| First pass median (12 runs) | 128.5 ms | 142.6 ms | +14.1 ms |
+| Longest GPU gap in first pass, median (max) | 28.8 ms (78.8 ms) | 49.5 ms (112.3 ms) | +20.7 ms |
+| Whole conversation, all 12 pairs | — | — | +0.90% ± 0.4% (3 of 12 ahead) |
+| Whole conversation, 6 same-cache pairs | — | — | +1.00% ± 0.7% (1 of 6 ahead) |
+| Decode, 6 same-cache pairs | — | — | +1.32% ± 1.1% (1 of 6 ahead) |
+
+The cache grew in all 24 timed runs, and adopting the prepared banks took 0.3 ms at the median, but requesting residency concurrently on a background queue contended with the first pass’s GPU work and widened the stall instead of hiding it. Drop background growth.
+
